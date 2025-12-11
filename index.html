@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Нептун и его спутники — визуализация</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <!-- Стили -->
+    <link rel="stylesheet" href="./reset.css" />
+    <link rel="stylesheet" href="./style.css" />
+
+    <!-- Библиотеки Three.js -->
+    <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  </head>
+
+  <body>
+    <header>
+      <h1>Нептун и его спутники — учебная визуализация</h1>
+      <p>
+        Плоскость орбит в радиусах Нептуна (Rᴺ). Круговая и эллиптическая
+        модели, звёзды, кольца, «Путь за N суток».
+      </p>
+    </header>
+
+    <div class="wrap">
+      <!-- Левая колонка: визуальные сцены -->
+      <div class="boards">
+        <section class="scene-card">
+          <div class="scene-header">
+            Нептуноцентрическая плоскость (вид сверху)
+          </div>
+          <canvas id="heliocentric" class="scene-canvas"> </canvas>
+        </section>
+
+        <section class="scene-card">
+          <div class="scene-header">Относительная траектория (B − A)</div>
+          <canvas id="geocentric" class="scene-canvas"></canvas>
+        </section>
+
+        <section class="scene-card">
+          <div class="scene-header">3D (WebGL): точная модель Кеплера</div>
+          <div
+            id="nep3d"
+            class="scene-canvas"
+            style="
+              width: 100%;
+              aspect-ratio: 1/1;
+              max-height: clamp(520px, 72vw, 860px);
+              overflow: hidden;
+            "
+          ></div>
+        </section>
+      </div>
+
+      <!-- Правая колонка: панель управления -->
+      <div class="card">
+        <header><h2>Управление и параметры</h2></header>
+        <div class="panel">
+          <div class="row">
+            <label>Модель:</label>
+            <select id="model">
+              <option value="circular">Простая круговая</option>
+              <option value="kepler">Эллиптическая по Кеплеру</option>
+            </select>
+
+            <!-- скорость верхней (гелиоцентрической) сцены -->
+            <div class="time-card">
+              <div class="time-row">
+                <div class="time-label">Скорость (верх)</div>
+                <input
+                  id="speedHelio"
+                  class="time-slider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value="65"
+                />
+                <div class="time-val" id="speedHeliov">1.0×</div>
+              </div>
+
+              <div class="time-row">
+                <div class="time-label">Скорость (низ)</div>
+                <input
+                  id="speedGeo"
+                  class="time-slider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value="65"
+                />
+                <div class="time-val" id="speedGeov">1.0×</div>
+              </div>
+
+              <div class="time-row">
+                <div class="time-label">Δt (сут/шаг)</div>
+                <input
+                  id="dt"
+                  class="time-slider"
+                  type="range"
+                  min="0.2"
+                  max="10"
+                  step="0.2"
+                  value="1.0"
+                />
+                <div class="time-val"><span id="dtv">1.0</span></div>
+              </div>
+            </div>
+
+            <label class="pill"
+              ><input id="trace" type="checkbox" checked /> оставлять
+              след</label
+            >
+            <label class="pill"
+              ><input id="stars" type="checkbox" checked /> звёзды</label
+            >
+            <label class="pill"
+              ><input id="rings" type="checkbox" checked /> кольца</label
+            >
+            <label class="pill"
+              ><input id="labels" type="checkbox" checked /> подписи</label
+            >
+            <label class="pill"
+              ><input id="orbitColors" type="checkbox" checked /> цвет орбит по
+              типу</label
+            >
+            <label class="pill"
+              ><input id="legend" type="checkbox" checked /> легенда</label
+            >
+            <label class="pill"
+              ><input id="labelMode" type="checkbox" /> полные имена</label
+            >
+
+            <button id="reset">Очистить след</button>
+            <button id="toggle">▶︎ Пуск</button>
+          </div>
+
+          <!-- Выбор пары A/B -->
+          <div class="ab-card">
+            <div class="row">
+              <label>Наблюдатель A:</label>
+              <select id="obs"></select>
+
+              <label>Объект B:</label>
+              <select id="obj"></select>
+            </div>
+
+            <div class="row">
+              <span class="pill">
+                <button id="stepBack">⟲ шаг назад</button>
+                <button id="stepFwd">шаг вперёд ⟼</button>
+              </span>
+            </div>
+
+            <div id="telemetry" class="telemetry-block">
+              <div class="telemetry-line">
+                ρ(A–B):
+                <b><span id="rho">—</span> Rᴺ</b>
+              </div>
+
+              <div class="telemetry-line">
+                λ:
+                <b><span id="lambda">—</span>°</b>
+              </div>
+
+              <div class="telemetry-line">
+                Движение:
+                <b><span id="motion">—</span></b>
+              </div>
+            </div>
+          </div>
+
+          <!-- Путь за N суток -->
+          <div class="control-row path-controls">
+            <label>
+              Путь за (сут):
+              <input
+                id="pathDays"
+                type="number"
+                min="0"
+                step="1"
+                inputmode="numeric"
+                value="0"
+                placeholder="0"
+              />
+            </label>
+
+            <button id="drawPath">Показать путь</button>
+            <button id="clearPath">Сбросить путь</button>
+
+            <span id="pathHint" class="small">
+              Рисуется для объекта B (справа) и той же луны (слева)
+            </span>
+          </div>
+
+          <div class="small">
+            Единицы: расстояния — в <b>радиусах Нептуна</b> (Rᴺ=24622 км), время
+            — в сутках. Тритон ретроградный (период отрицательный для
+            наглядности).
+          </div>
+
+          <!-- Панель скриншота -->
+          <div class="shotbar">
+            <div class="shotbar__row">
+              <label class="shotbar__label" for="sceneSelect">Сцена</label>
+              <div class="shotbar__select">
+                <select id="sceneSelect" aria-label="Выбор сцены">
+                  <option value="heliocentric">Гелиоцентрическая сцена</option>
+                  <option value="geocentric">Геоцентрическая сцена</option>
+                  <option value="both">Обе сцены</option>
+                </select>
+                <svg
+                  class="shotbar__chev"
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M7 10l5 5 5-5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </div>
+
+              <button id="screenshot" class="shotbar__btn" type="button">
+                <svg
+                  class="shotbar__icon"
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4 8h3l1.5-2h7L17 8h3a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2v-6a2 2 0 012-2zm8 9a4 4 0 100-8 4 4 0 000 8z"
+                    fill="currentColor"
+                  />
+                </svg>
+                <span>Скриншот</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <!-- Панель управления скоростью 3D-сцены -->
+        <div class="time-card spin-card">
+          <div class="time-row">
+            <div class="time-label">Скорость 3D-сцены</div>
+            <input
+              id="spinSpeed"
+              class="time-slider"
+              type="range"
+              min="0.001"
+              max="10"
+              step="0.001"
+              value="1"
+            />
+            <div class="time-val" id="spinValue">1.000×</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Скрипты -->
+    <script defer src="./script.neptune.js"></script>
+    <script defer src="./script.kepler.elements.real.js"></script>
+    <script defer src="./script.neptune.three.standalone.v3.1.js"></script>
+  </body>
+</html>
