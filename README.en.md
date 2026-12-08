@@ -22,7 +22,7 @@ Built with vanilla **HTML5 / CSS3 / JavaScript + Three.js (WebGL)** with zero bu
 - **Anti-Aliased Comet-Tail Orbits** — replaces 1-pixel WebGL lines with a screen-space shader ribbon displaying a smooth comet-tail gradient trailing behind each moon; the orbit fades out cleanly upon focusing/zooming in and smoothly reappears when zooming back out.
 - **Unique 3D Moon Models & Physical Spin Kinematics**:
   - **Neptune** (`3d/neptune.glb`) — `16.11 h` rotation around its `28.32°` axis.
-  - **Triton** (`3d/moons/triton.glb`) — spherical planetary moon with synchronous retrograde spin (`5.8769 d`).
+  - **Triton** (`3d/moons/triton_albedo.webp`, `triton_normal.webp`) — high-tessellation sphere with a seamless Voyager 2 global surface map, scale-invariant tangent-space normal relief (cantaloupe terrain, southern nitrogen frost cap), dual-layer tenuous nitrogen-methane limb atmosphere halo, and synchronous retrograde spin (`5.8769 d`).
   - **15 Inner & Outer Moons** — bespoke procedural geodesic 3D models with impact craters, ridges, and micro-regolith shading (tidal locking + libration for the 7 inner moons, `11.594 h` spin for Nereid, and tumbling rotation for outer irregular bodies).
 
 ### Real J2000 Celestial Sphere
@@ -76,7 +76,8 @@ Planet_Neptune/
     ├── neptune.glb                           # Neptune 3D model (172 KB)
     ├── milkyway_j2000.webp                   # 4K Gaia DR2 Milky Way panorama (1.5 MB)
     └── moons/
-        └── triton.glb                        # Triton 3D model (276 KB)
+        ├── triton_albedo.webp                # Voyager 2 global surface albedo map of Triton (206 KB)
+        └── triton_normal.webp                # Tangent-space surface normal map of Triton (258 KB)
 ```
 
 ---

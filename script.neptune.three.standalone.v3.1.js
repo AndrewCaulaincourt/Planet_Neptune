@@ -757,9 +757,10 @@
   // -------------------------------------------------
   // 8. Данные спутников, 3D-скульптор малых лун и конфигурация моделей
   // -------------------------------------------------
-  // Тритон (Tr) — классический сферический спутник планетного типа (triton.glb),
-  // вращающийся вокруг собственной полярной оси.
-  // Остальные 13 спутников — уникальные геодезические 3D-модели с реальной
+  // Тритон (Tr) — классический сферический спутник планетного типа (глобальная карта Voyager 2:
+  // альбедо + tangent-space normal map рельефа + разрежённая азотно-метановая атмосфера),
+  // синхронно вращающийся вокруг собственной полярной оси.
+  // Остальные 15 спутников — уникальные геодезические 3D-модели с реальной
   // геометрией кратеров, фасетками, приливным захватом / собственным вращением и 3D-реголитом.
   // realRadiusKm — официальные средние физические радиусы NASA JPL (для режима 1:1).
   const MOON_VISUALS = {
@@ -885,11 +886,12 @@
       rotMode: "tidal",
     },
     Tr: {
-      // Тритон — классический сферический спутник планетного типа (triton.glb, R = 1 353.4 км)
-      file: "./3d/moons/triton.glb",
+      // Тритон — сферический ледяной спутник планетного типа (глобальная карта Voyager 2: альбедо + normal map + атмосфера, R = 1 353.4 км)
+      albedoMap: "./3d/moons/triton_albedo.webp",
+      normalMap: "./3d/moons/triton_normal.webp",
       realRadiusKm: 1353.4,
       radius: 0.22,
-      tint: 0xf7eee8,
+      tint: 0xffffff,
       aspect: [1, 1, 1],
       rotMode: "planetary",
       tiltDeg: 23.0,
@@ -1954,43 +1956,181 @@
 
     let modelObj = null;
 
-    if (m.key === "Tr" && vis.file) {
-      // Тритон — классический планетный сферический спутник (triton.glb, единичный радиус 1.0)
-      const fallbackMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(1.0, 32, 32),
-        new THREE.MeshStandardMaterial({
-          color: vis.tint,
-          roughness: 0.84,
-          metalness: 0.0,
-        })
-      );
-      spinGroup.add(fallbackMesh);
-      modelObj = fallbackMesh;
+    if (m.key === "Tr" && vis.albedoMap) {
+      // Тритон — сферический ледяной спутник (глобальная карта Voyager 2 + tangent-space normal map + азотно-метановая атмосфера)
+      const resolveInlineImage = (relPath) => {
+        if (window.__INLINE_IMAGES__) {
+          const clean = relPath.replace(/^\.\//, "");
+          if (window.__INLINE_IMAGES__[clean]) return window.__INLINE_IMAGES__[clean];
+          if (window.__INLINE_IMAGES__[relPath]) return window.__INLINE_IMAGES__[relPath];
+        }
+        return relPath;
+      };
 
-      loadGLBTemplate(vis.file)
-        .then((tpl) => {
-          const model = createCenteredModel(tpl, 1.0, {
-            tint: vis.tint,
-            aspect: vis.aspect,
-            roughness: 0.84,
-            metalness: 0.0,
-            emissive: 0x162244,
-            emissiveIntensity: 0.14,
-            // Строго вертикальная полярная ось планетного тела (без хаотичного завала!)
-            initialRot: [0, 0, 0],
-          });
-          model.name = "Moon_" + m.key;
-          spinGroup.remove(fallbackMesh);
-          fallbackMesh.geometry.dispose();
-          fallbackMesh.material.dispose();
-          spinGroup.add(model);
-          node.model = model;
-        })
-        .catch((err) => {
-          console.warn(`[nep3d] Не удалось загрузить ${vis.file} для ${m.key}:`, err);
+      const tritonGroup = new THREE.Group();
+      tritonGroup.name = "Moon_" + m.key;
+
+      const tritonMat = new THREE.MeshStandardMaterial({
+        color: vis.tint || 0xffffff,
+        roughness: 0.90,
+        metalness: 0.0,
+        emissive: new THREE.Color(0x161412),
+        emissiveIntensity: 0.04,
+        normalScale: new THREE.Vector2(0.74, 0.74),
+      });
+
+      const tritonMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(1.0, 96, 64),
+        tritonMat
+      );
+      tritonMesh.name = "TritonSurface";
+      // Ориентируем детальное полушарие пролёта Voyager 2 («дынная» кора + южная азотная шапка) к солнечному ракурсу камеры
+      tritonMesh.rotation.y = Math.PI * 0.32;
+      tritonGroup.add(tritonMesh);
+
+      const loadTritonTex = (relPath, isSRGB, onReady) => {
+        const src = resolveInlineImage(relPath);
+        const im = new Image();
+        if (!src.startsWith("data:")) {
+          im.crossOrigin = "anonymous";
+        }
+        im.onload = () => {
+          const tex = new THREE.Texture(im);
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.ClampToEdgeWrapping;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
+          tex.generateMipmaps = true;
+          if (isSRGB) {
+            if ("colorSpace" in tex && THREE.SRGBColorSpace) {
+              tex.colorSpace = THREE.SRGBColorSpace;
+            } else if ("encoding" in tex && THREE.sRGBEncoding !== undefined) {
+              tex.encoding = THREE.sRGBEncoding;
+            }
+          } else if ("encoding" in tex && THREE.LinearEncoding !== undefined) {
+            tex.encoding = THREE.LinearEncoding;
+          }
+          tex.needsUpdate = true;
+          onReady(tex);
+          tritonMat.needsUpdate = true;
+        };
+        im.onerror = () => {
+          console.warn(`[nep3d] Не удалось загрузить текстуру ${relPath} для Тритона`);
+        };
+        im.src = src;
+      };
+
+      loadTritonTex(vis.albedoMap, true, (tex) => {
+        tritonMat.map = tex;
+      });
+      if (vis.normalMap) {
+        loadTritonTex(vis.normalMap, false, (tex) => {
+          tritonMat.normalMap = tex;
         });
+      }
+
+      // Разрежённая азотно-метановая атмосфера Тритона (две логарифмически-точных оболочки:
+      // 1) мягкое внешнее свечение лимба (BackSide) и 2) тонкое касательное рассеяние на самом краю диска)
+      const sunDirWorld = sunLight.position.clone().normalize();
+      const tritonAtmoVert = `
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
+        varying vec3 vViewNormal;
+        varying vec3 vViewDir;
+        varying vec3 vWorldNormal;
+        void main() {
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewNormal = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mvPos.xyz);
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * mvPos;
+          #include <logdepthbuf_vertex>
+        }
+      `;
+
+      const outerHaloMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uColor: { value: new THREE.Color(0xdce8fa) },
+          uSunDir: { value: sunDirWorld },
+        },
+        vertexShader: tritonAtmoVert,
+        fragmentShader: `
+          #include <common>
+          #include <logdepthbuf_pars_fragment>
+          uniform vec3 uColor;
+          uniform vec3 uSunDir;
+          varying vec3 vViewNormal;
+          varying vec3 vViewDir;
+          varying vec3 vWorldNormal;
+          void main() {
+            vec3 N = normalize(vViewNormal);
+            vec3 V = normalize(vViewDir);
+            float edge = max(0.0, dot(-N, V));
+            float rim = clamp(edge / 0.3512, 0.0, 1.0);
+            float glow = pow(rim, 2.5);
+            float sunSide = smoothstep(-0.38, 0.42, dot(normalize(vWorldNormal), uSunDir));
+            float alpha = glow * mix(0.08, 0.46, sunSide);
+            gl_FragColor = vec4(uColor, alpha);
+            #include <logdepthbuf_fragment>
+          }
+        `,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: true,
+        side: THREE.BackSide,
+      });
+      const outerHalo = new THREE.Mesh(
+        new THREE.SphereGeometry(1.068, 64, 48),
+        outerHaloMat
+      );
+      outerHalo.name = "TritonAtmosphereHalo";
+      outerHalo.renderOrder = 1;
+      tritonGroup.add(outerHalo);
+
+      const innerHazeMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uColor: { value: new THREE.Color(0xe6eefc) },
+          uSunDir: { value: sunDirWorld },
+        },
+        vertexShader: tritonAtmoVert,
+        fragmentShader: `
+          #include <common>
+          #include <logdepthbuf_pars_fragment>
+          uniform vec3 uColor;
+          uniform vec3 uSunDir;
+          varying vec3 vViewNormal;
+          varying vec3 vViewDir;
+          varying vec3 vWorldNormal;
+          void main() {
+            vec3 N = normalize(vViewNormal);
+            vec3 V = normalize(vViewDir);
+            float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.8);
+            float sunSide = smoothstep(-0.32, 0.45, dot(normalize(vWorldNormal), uSunDir));
+            float alpha = fresnel * mix(0.05, 0.30, sunSide);
+            gl_FragColor = vec4(uColor, alpha);
+            #include <logdepthbuf_fragment>
+          }
+        `,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: true,
+        side: THREE.FrontSide,
+      });
+      const innerHaze = new THREE.Mesh(
+        new THREE.SphereGeometry(1.006, 64, 48),
+        innerHazeMat
+      );
+      innerHaze.name = "TritonAtmosphereHaze";
+      innerHaze.renderOrder = 2;
+      tritonGroup.add(innerHaze);
+
+      spinGroup.add(tritonGroup);
+      modelObj = tritonGroup;
     } else {
-      // Остальные 13 спутников — уникальные геодезические 3D-модели (единичный радиус 1.0)
+      // Остальные 15 спутников — уникальные геодезические 3D-модели (единичный радиус 1.0)
       modelObj = createSculptedMoonModel(m, vis);
       spinGroup.add(modelObj);
     }
