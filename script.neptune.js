@@ -90,8 +90,8 @@ const MOONS = [
     key: "Hi",
     name: "Гиппокамп",
     a_km: 105283,
-    P: 0.936,
-    e: 0.0003,
+    P: 0.95,
+    e: 0.0005,
     color: "#cfe8ff",
     r: 2.1,
   },
@@ -125,47 +125,65 @@ const MOONS = [
   {
     key: "Ha",
     name: "Халимеда",
-    a_km: 16611000,
+    a_km: 16590500,
     P: -1879,
-    e: 0.26,
+    e: 0.521,
     color: "#c7d9ff",
     r: 2.2,
   },
   {
     key: "Sao",
     name: "Сао",
-    a_km: 22422000,
-    P: 2912,
-    e: 0.13,
+    a_km: 22239900,
+    P: 2919,
+    e: 0.296,
     color: "#dae5ff",
     r: 2.0,
   },
   {
+    key: "N5",
+    name: "S/2002 N 5",
+    a_km: 23414700,
+    P: 3151,
+    e: 0.433,
+    color: "#dce6ff",
+    r: 1.9,
+  },
+  {
     key: "Lao",
     name: "Лаомедея",
-    a_km: 23571000,
-    P: 3167,
-    e: 0.4,
+    a_km: 23499900,
+    P: 3168,
+    e: 0.419,
     color: "#d9e7ff",
     r: 2.0,
   },
   {
     key: "Psa",
     name: "Псамафа",
-    a_km: 46695000,
-    P: -9074,
-    e: 0.45,
+    a_km: 47646600,
+    P: -9149,
+    e: 0.413,
     color: "#cfe0ff",
     r: 2.0,
   },
   {
     key: "Nes",
     name: "Несо",
-    a_km: 48387000,
-    P: -9749,
-    e: 0.57,
+    a_km: 49897800,
+    P: -9805,
+    e: 0.455,
     color: "#cbdfff",
     r: 2.0,
+  },
+  {
+    key: "N1",
+    name: "S/2021 N 1",
+    a_km: 50700200,
+    P: -10043,
+    e: 0.503,
+    color: "#c6daff",
+    r: 1.8,
   },
 ].map((m) => {
   const mapShort = {
@@ -180,9 +198,11 @@ const MOONS = [
     Нереида: "Нер",
     Халимеда: "Хал",
     Сао: "Сао",
+    "S/2002 N 5": "02N5",
     Лаомедея: "Лао",
     Псамафа: "Псам",
     Несо: "Нес",
+    "S/2021 N 1": "21N1",
   };
 
   const REGULAR = new Set(["Na", "Th", "De", "Ga", "La", "Hi", "Pr"]);
@@ -237,11 +257,11 @@ window.addEventListener("resize", () => {
 // Кольца Нептуна + ховер
 // Радиусы колец в радиусах Нептуна (RN)
 const NEPTUNE_RINGS = [
-  { name: "Galle", inner: 1.65, outer: 1.75 },
-  { name: "Le Verrier", inner: 2.11, outer: 2.21 },
-  { name: "Lassell", inner: 2.32, outer: 2.48 },
-  { name: "Arago", inner: 2.31, outer: 2.37 },
-  { name: "Adams", inner: 2.52, outer: 2.6 },
+  { name: "Galle", inner: 1.66, outer: 1.74 },
+  { name: "Le Verrier", inner: 2.14, outer: 2.18 },
+  { name: "Lassell", inner: 2.18, outer: 2.33 },
+  { name: "Arago", inner: 2.31, outer: 2.35 },
+  { name: "Adams", inner: 2.54, outer: 2.58 },
 ];
 
 // Ховер-инфо (должно быть объявлено ДО использования)
@@ -286,6 +306,8 @@ hc.addEventListener("mousemove", (e) => {
   const baseAU = (Math.min(rect.width, rect.height) / 2 - 30) / (maxR * 1.02);
   const AU = baseAU * helioZoom;
 
+  if (!(ringsChk && ringsChk.checked)) return;
+
   for (const ring of NEPTUNE_RINGS) {
     const innerPx = ring.inner * AU;
     const outerPx = ring.outer * AU;
@@ -295,6 +317,10 @@ hc.addEventListener("mousemove", (e) => {
       break;
     }
   }
+});
+
+hc.addEventListener("mouseleave", () => {
+  hoveredRing = null;
 });
 
 // GUI
@@ -363,12 +389,22 @@ const labelModeChk = document.getElementById("labelMode");
 const orbitColorsChk = document.getElementById("orbitColors");
 const legendChk = document.getElementById("legend");
 
+function syncToggleBtn() {
+  if (!toggleBtn) return;
+  toggleBtn.classList.toggle("is-running", running);
+  toggleBtn.setAttribute("aria-pressed", running ? "true" : "false");
+  const lbl = toggleBtn.querySelector(".btn-label");
+  if (lbl) lbl.textContent = running ? "Пауза 2D" : "Пуск 2D";
+  else toggleBtn.textContent = running ? "Пауза 2D" : "Пуск 2D";
+}
+
 // Пуск/Пауза, Δt, Очистить след — обработчики
 if (toggleBtn) {
   toggleBtn.addEventListener("click", () => {
     running = !running;
-    toggleBtn.textContent = running ? "⏸ Пауза" : "▶︎ Пуск";
+    syncToggleBtn();
   });
+  syncToggleBtn();
 }
 
 if (dtInput) {
@@ -383,7 +419,6 @@ if (dtInput) {
 if (resetBtn) {
   resetBtn.addEventListener("click", () => {
     trail.length = 0;
-    geoDrawnOnce = false;
   });
 }
 
@@ -418,20 +453,30 @@ if (obsSel && objSel) {
 // шаги времени
 const stepBackBtn = document.getElementById("stepBack");
 const stepFwdBtn = document.getElementById("stepFwd");
+function stepTimeBy(delta) {
+  running = false;
+  syncToggleBtn();
+  const useKepler = modelSel && modelSel.value === "kepler";
+  const t0 = simTimeGeo;
+  const t1 = simTimeGeo + delta;
+  simTimeHelio += delta;
+  simTimeGeo = t1;
+  if (traceChk && traceChk.checked) {
+    pushGeoTraceSegment(t0, t1, useKepler);
+  }
+  prevSimTimeGeo = t1;
+}
+
 if (stepBackBtn)
   stepBackBtn.addEventListener("click", () => {
-    running = false;
     const step = +dtInput?.value || dt || 1;
-    simTimeHelio -= step;
-    simTimeGeo -= step;
+    stepTimeBy(-step);
   });
 
 if (stepFwdBtn)
   stepFwdBtn.addEventListener("click", () => {
-    running = false;
     const step = +dtInput?.value || dt || 1;
-    simTimeHelio += step;
-    simTimeGeo += step;
+    stepTimeBy(step);
   });
 
 // Раздвижка отключена
@@ -443,13 +488,12 @@ function warpPoint(p) {
   return p;
 }
 
-// След/Путь за N суток (надо поправить!!!)
+// След/Путь за N суток
 const trail = [];
-const maxTrail = 100000;
+const maxTrail = 40000;
 
 let pathEnabled = false,
-  pathDaysVal = 0,
-  pathStartT = 0;
+  pathDaysVal = 0;
 let pathHelio = [],
   pathGeo = [];
 
@@ -457,12 +501,17 @@ const pathDaysInput = document.getElementById("pathDays");
 const drawPathBtn = document.getElementById("drawPath");
 const clearPathBtn = document.getElementById("clearPath");
 
+function readPathDays() {
+  let v = Math.floor(+(pathDaysInput?.value || 0));
+  if (!Number.isFinite(v) || v < 0) v = 0;
+  if (v > 50000) v = 50000;
+  pathDaysVal = v;
+  return v;
+}
+
 if (pathDaysInput)
-  pathDaysInput.addEventListener("input", (e) => {
-    let v = Math.floor(+e.target.value || 0);
-    if (v < 0) v = 0;
-    if (v > 50000) v = 50000;
-    pathDaysVal = v;
+  pathDaysInput.addEventListener("input", () => {
+    readPathDays();
   });
 if (drawPathBtn)
   drawPathBtn.addEventListener("click", () => buildPathFromNow());
@@ -475,24 +524,33 @@ function clearPath() {
 }
 
 function moonPos(m, t, useKepler) {
-  if (!useKepler)
-    return posCircular(m.a, Math.abs(m.P), t, m.P < 0 ? Math.PI : 0);
-  return posKepler(m.a, m.e || 0, m.P, t);
+  const m0 = m.M0 || 0;
+  if (!useKepler) return posCircular(m.a, m.P, t, m0);
+  return posKepler(m.a, m.e || 0, m.P, t, m0);
 }
 
 function buildPathFromNow() {
-  // объект B (справа)
+  const days = readPathDays();
+  if (days <= 0) {
+    clearPath();
+    return;
+  }
+
+  // объект B (относительная сцена)
   const moonKey = objSel.value;
-  // наблюдатель A (слева)
+  // наблюдатель A
   const obsKey = obsSel.value;
 
   const moonB = MOON_BY_KEY[moonKey];
   const moonA = MOON_BY_KEY[obsKey];
+  if (!moonA || !moonB) return;
 
-  const t0 = simTimeGeo;
-  const t1 = simTimeGeo + pathDaysVal;
+  const t0Geo = simTimeGeo;
+  const t1Geo = simTimeGeo + days;
+  const t0Helio = simTimeHelio;
+  const t1Helio = simTimeHelio + days;
 
-  const maxPts = 900;
+  const maxPts = Math.min(2400, Math.max(400, Math.round(days * 12)));
 
   pathGeo.length = 0;
   pathHelio.length = 0;
@@ -501,19 +559,21 @@ function buildPathFromNow() {
 
   for (let i = 0; i <= maxPts; i++) {
     const alpha = i / maxPts;
-    const tt = t0 + (t1 - t0) * alpha;
+    const ttGeo = t0Geo + (t1Geo - t0Geo) * alpha;
+    const ttHelio = t0Helio + (t1Helio - t0Helio) * alpha;
 
-    const pA = moonPos(moonA, tt, useKepler);
-    const pB = moonPos(moonB, tt, useKepler);
+    const pA = moonPos(moonA, ttGeo, useKepler);
+    const pBGeo = moonPos(moonB, ttGeo, useKepler);
+    const pBHelio = moonPos(moonB, ttHelio, useKepler);
 
     pathGeo.push({
-      x: pB.x - pA.x,
-      y: pB.y - pA.y,
+      x: pBGeo.x - pA.x,
+      y: pBGeo.y - pA.y,
     });
 
     pathHelio.push({
-      x: pB.x,
-      y: pB.y,
+      x: pBHelio.x,
+      y: pBHelio.y,
     });
   }
 
@@ -541,8 +601,10 @@ function pushGeoTraceSegment(t0, t1, useKepler) {
       x: pB.x - pA.x,
       y: pB.y - pA.y,
     });
+  }
 
-    // if (trail.length > maxTrail) trail.shift();
+  if (trail.length > maxTrail) {
+    trail.splice(0, trail.length - maxTrail);
   }
 }
 
@@ -582,14 +644,14 @@ function drawTag(ctx, text, x, y) {
   const m = ctx.measureText(text);
   const w = Math.ceil(m.width) + padX * 2;
   const h = 16;
-  ctx.globalAlpha = 0.85;
-  ctx.fillStyle = "rgba(10,16,35,0.7)";
-  ctx.strokeStyle = "rgba(130,150,230,0.35)";
-  roundRect(ctx, x, y - h / 2, w, h, 8);
+  ctx.globalAlpha = 0.92;
+  ctx.fillStyle = "rgba(18,19,24,0.88)";
+  ctx.strokeStyle = "rgba(255,255,255,0.14)";
+  roundRect(ctx, x, y - h / 2, w, h, 6);
   ctx.fill();
   ctx.stroke();
   ctx.globalAlpha = 1;
-  ctx.fillStyle = "#eaf0ff";
+  ctx.fillStyle = "#eef0f4";
   ctx.fillText(text, x + padX, y + 4);
   ctx.restore();
 }
@@ -603,27 +665,28 @@ function rectsOverlap(a, b) {
   );
 }
 
-// Палитра/цвета
+// Палитра/цвета (матовая студийная палитра)
 const ORBIT_COLORS = {
-  regular: "#001affff",
-  triton: "#ff0000ff",
-  irregular: "#ff02ffff",
+  regular: "#5e94ff",
+  triton: "#e46e5b",
+  irregular: "#8d96ad",
 };
 
-const GLOW_COLORS = { prograde: "#78a7ff", retrograde: "#ff9c6e" };
+const GLOW_COLORS = { prograde: "#7fa8e8", retrograde: "#e48c6a" };
 function orbitStrokeFor(m) {
-  if (!(orbitColorsChk && orbitColorsChk.checked)) return "#2b3866";
-  return ORBIT_COLORS[m.class] || "#2b3866";
+  if (!(orbitColorsChk && orbitColorsChk.checked)) return "#3c4150";
+  return ORBIT_COLORS[m.class] || "#3c4150";
 }
 
 function glowFor(m) {
-  if (!(orbitColorsChk && orbitColorsChk.checked)) return m.color || "#cfe0ff";
-  return GLOW_COLORS[m.motion] || m.color || "#cfe0ff";
+  if (!(orbitColorsChk && orbitColorsChk.checked)) return m.color || "#d8dce6";
+  return GLOW_COLORS[m.motion] || m.color || "#d8dce6";
 }
 
 function drawLegend(ctx, canvasW, canvasH) {
   const legendEl = document.getElementById("legend");
   if (!legendEl || !legendEl.checked) return;
+  if (canvasW < 420 || canvasH < 400) return;
 
   const items = [
     { color: ORBIT_COLORS.regular, label: "Регулярные (прямые)" },
@@ -632,7 +695,7 @@ function drawLegend(ctx, canvasW, canvasH) {
   ];
 
   ctx.save();
-  ctx.font = "13px system-ui, -apple-system, Segoe UI, Roboto";
+  ctx.font = "12px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto";
   ctx.textBaseline = "middle";
 
   // Вычисляем ширину текста
@@ -643,20 +706,20 @@ function drawLegend(ctx, canvasW, canvasH) {
   }
 
   // Размеры плашки
-  const rowH = 22; // высота строки
-  const boxW = textMaxW + 40 + 16; // отступы + цветной прямоугольник
-  const boxH = items.length * rowH + 12; // отступы сверху и снизу
+  const rowH = 21;
+  const boxW = textMaxW + 40 + 16;
+  const boxH = items.length * rowH + 12;
 
-  const PAD_RIGHT = 24;
-  const PAD_BOTTOM = 24;
-  const x = (canvasW - boxW) / 2.7; // если у тебя используется центрирование
-  const y = (canvasH - boxH) / 2.5;
+  const PAD_RIGHT = 14;
+  const PAD_BOTTOM = 14;
+  const x = Math.max(12, canvasW - boxW - PAD_RIGHT);
+  const y = Math.max(12, canvasH - boxH - PAD_BOTTOM);
 
-  // Фон с мягкими углами и лёгкой обводкой
-  ctx.fillStyle = "rgba(12,18,40,0.85)";
-  ctx.strokeStyle = "rgba(130,150,255,0.25)";
+  // Матовый обсидиановый фон с hairline-рамкой
+  ctx.fillStyle = "rgba(17,18,22,0.88)";
+  ctx.strokeStyle = "rgba(255,255,255,0.11)";
   ctx.lineWidth = 1;
-  const r = 12;
+  const r = 10;
 
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -669,17 +732,15 @@ function drawLegend(ctx, canvasW, canvasH) {
   ctx.stroke();
 
   // Элементы внутри
-  const startX = x + 14;
-  let oy = y + 8 + rowH / 2;
+  const startX = x + 13;
+  let oy = y + 6 + rowH / 2;
 
   for (const it of items) {
-    // Цветной маркер
     ctx.fillStyle = it.color;
-    ctx.fillRect(startX, oy - 3, 18, 4);
+    ctx.fillRect(startX, oy - 1.5, 16, 3);
 
-    // Текст
-    ctx.fillStyle = "rgba(235,240,255,0.96)";
-    ctx.fillText(it.label, startX + 26, oy);
+    ctx.fillStyle = "#e6e8ee";
+    ctx.fillText(it.label, startX + 24, oy);
 
     oy += rowH;
   }
@@ -687,21 +748,30 @@ function drawLegend(ctx, canvasW, canvasH) {
   ctx.restore();
 }
 
-// Рисование — нижняя (левая) сцена
-function drawHelio(t) {
-  const { ctx: hctx, w, h } = ensureCanvasScaled(hc);
+// Рисование — нептуноцентрическая 2D сцена
+function drawHelio(t, exportTarget = null) {
+  let hctx, w, h;
+  if (exportTarget) {
+    hctx = exportTarget.ctx;
+    w = exportTarget.w;
+    h = exportTarget.h;
+  } else {
+    const rect = hc.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
+    ({ ctx: hctx, w, h } = ensureCanvasScaled(hc));
+  }
   ensureStars(w, h);
 
   // фон
   hctx.clearRect(0, 0, w, h);
-  hctx.fillStyle = "#0c1228";
+  hctx.fillStyle = "#08090c";
   hctx.fillRect(0, 0, w, h);
 
   // звёзды
   if (starsChk && starsChk.checked) {
     for (const s of stars.pts) {
       hctx.globalAlpha = s.a * (0.7 + 0.3 * Math.sin(t * 0.02 + s.x * 0.01));
-      hctx.fillStyle = "#ffffff";
+      hctx.fillStyle = "#e6eaf2";
       hctx.fillRect(s.x, s.y, 1, 1);
     }
     hctx.globalAlpha = 1;
@@ -729,7 +799,7 @@ function drawHelio(t) {
   hctx.shadowColor = "#7aa0ff66";
   hctx.shadowBlur = 18;
   hctx.beginPath();
-  hctx.arc(0, 0, NEPTUNE.r, 0, TAU);
+  hctx.arc(0, 0, Math.max(NEPTUNE.r, AU), 0, TAU);
   hctx.fill();
   hctx.shadowBlur = 0;
 
@@ -879,6 +949,25 @@ function drawHelio(t) {
     }
   }
 
+  // Путь за N суток для объекта B на нептуноцентрической сцене
+  if (pathEnabled && pathHelio.length > 1) {
+    hctx.save();
+    hctx.globalAlpha = 0.92;
+    hctx.lineWidth = 2;
+    hctx.strokeStyle = "#ffffff";
+    hctx.shadowColor = "rgba(130, 180, 255, 0.7)";
+    hctx.shadowBlur = 8;
+    hctx.beginPath();
+    const first = warpPoint(pathHelio[0]);
+    hctx.moveTo(first.x * AU, first.y * AU);
+    for (let i = 1; i < pathHelio.length; i++) {
+      const pt = warpPoint(pathHelio[i]);
+      hctx.lineTo(pt.x * AU, pt.y * AU);
+    }
+    hctx.stroke();
+    hctx.restore();
+  }
+
   for (const L of labels) {
     const px = L.sx + L.nx * 8,
       py = L.sy + L.ny * 8;
@@ -895,8 +984,8 @@ function drawHelio(t) {
     drawTag(hctx, L.text, L.x + 6, L.y);
   }
 
-  drawLegend(hctx, w, h);
   hctx.restore(); // вернул систему координат к верхнему левому углу (DPR учтён)
+  drawLegend(hctx, w, h);
 
   // Плашка при наведении на кольцо
   if (hoveredRing) {
@@ -911,13 +1000,13 @@ function drawHelio(t) {
     const wBox = m.width + padX * 2,
       hBox = 22;
 
-    hctx.fillStyle = "rgba(15,25,60,0.8)";
-    hctx.strokeStyle = "rgba(130,150,230,0.5)";
+    hctx.fillStyle = "rgba(17,18,22,0.9)";
+    hctx.strokeStyle = "rgba(255,255,255,0.16)";
     hctx.lineWidth = 1;
     // roundRect может отсутствовать в некоторых окружениях — fallback на rect
     if (hctx.roundRect) {
       hctx.beginPath();
-      hctx.roundRect(x - wBox / 2, y - hBox - 10, wBox, hBox, 8);
+      hctx.roundRect(x - wBox / 2, y - hBox - 10, wBox, hBox, 7);
       hctx.fill();
       hctx.stroke();
     } else {
@@ -925,55 +1014,74 @@ function drawHelio(t) {
       hctx.strokeRect(x - wBox / 2, y - hBox - 10, wBox, hBox);
     }
 
-    hctx.fillStyle = "#eaf0ff";
+    hctx.fillStyle = "#f2f3f6";
     hctx.fillText(label, x - m.width / 2, y - hBox / 2 - 2);
     hctx.restore();
   }
 }
 
-// Рисование — нижняя (правая) сцена
-function drawGeo(t) {
-  const { ctx: gctx, w, h } = ensureCanvasScaled(gc);
-  gctx.clearRect(0, 0, w, h);
-  gctx.fillStyle = "#0c1228";
-  gctx.fillRect(0, 0, w, h);
-
+// Рисование — относительная 2D сцена (B - A)
+function drawGeo(t, exportTarget = null) {
   const useKepler = modelSel && modelSel.value === "kepler";
   const A = MOON_BY_KEY[obsSel?.value || "Pr"];
   const B = MOON_BY_KEY[objSel?.value || "Tr"];
   if (!A || !B) return;
 
-  const maxR = (A.a * (1 + (A.e || 0)) + B.a * (1 + (B.e || 0))) * 1.05;
-  const AU = scaleFor(gc, maxR);
-  const cx = w / 2,
-    cy = h / 2;
-
   const pA = moonPos(A, t, useKepler);
   const pB = moonPos(B, t, useKepler);
   const rel = { x: pB.x - pA.x, y: pB.y - pA.y };
 
-  // телеметрия
-  const rho = Math.hypot(rel.x, rel.y);
-  const MOTION_DT = 0.25;
-  const pAprev = moonPos(A, t - MOTION_DT, useKepler);
-  const pBprev = moonPos(B, t - MOTION_DT, useKepler);
-  const relPrev = { x: pBprev.x - pAprev.x, y: pBprev.y - pAprev.y };
-  let angNow = Math.atan2(rel.y, rel.x),
-    angPrev = Math.atan2(relPrev.y, relPrev.x);
-  let d = angNow - angPrev;
-  while (d <= -Math.PI) d += TAU;
-  while (d > Math.PI) d -= TAU;
-  let angDeg = (angNow * 180) / Math.PI;
-  if (angDeg < 0) angDeg += 360;
-  if (rhoEl) rhoEl.textContent = rho.toFixed(3);
-  if (lambdaEl) lambdaEl.textContent = angDeg.toFixed(1);
-  if (motionEl) motionEl.textContent = d < 0 ? "ретроградное" : "прямое";
+  // телеметрия обновляется всегда (даже когда открыт 3D-вид)
+  if (!exportTarget) {
+    const rho = Math.hypot(rel.x, rel.y);
+    if (A.key === B.key || rho < 1e-9) {
+      if (rhoEl) rhoEl.textContent = "0.000";
+      if (lambdaEl) lambdaEl.textContent = "0.0";
+      if (motionEl) motionEl.textContent = "совпадают";
+    } else {
+      // Адаптивный малый шаг для мгновенной угловой скорости dλ/dt — без алиасинга на быстрых лунах (Наяда P=0.294 сут)
+      const minP = Math.min(Math.abs(A.P || 1), Math.abs(B.P || 1));
+      const MOTION_DT = Math.min(0.01, Math.max(1e-5, minP * 0.002));
+      const pAprev = moonPos(A, t - MOTION_DT, useKepler);
+      const pBprev = moonPos(B, t - MOTION_DT, useKepler);
+      const relPrev = { x: pBprev.x - pAprev.x, y: pBprev.y - pAprev.y };
+      const angNow = Math.atan2(rel.y, rel.x);
+      const angPrev = Math.atan2(relPrev.y, relPrev.x);
+      let d = angNow - angPrev;
+      while (d <= -Math.PI) d += TAU;
+      while (d > Math.PI) d -= TAU;
+      let angDeg = (angNow * 180) / Math.PI;
+      if (angDeg < 0) angDeg += 360;
+      if (rhoEl) rhoEl.textContent = rho.toFixed(3);
+      if (lambdaEl) lambdaEl.textContent = angDeg.toFixed(1);
+      if (motionEl) motionEl.textContent = d < 0 ? "ретроградное" : "прямое";
+    }
+  }
+
+  let gctx, w, h;
+  if (exportTarget) {
+    gctx = exportTarget.ctx;
+    w = exportTarget.w;
+    h = exportTarget.h;
+  } else {
+    const rect = gc.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
+    ({ ctx: gctx, w, h } = ensureCanvasScaled(gc));
+  }
+  gctx.clearRect(0, 0, w, h);
+  gctx.fillStyle = "#08090c";
+  gctx.fillRect(0, 0, w, h);
+
+  const maxR = (A.a * (1 + (A.e || 0)) + B.a * (1 + (B.e || 0))) * 1.05;
+  const AU = (Math.min(w, h) / 2 - 30) / maxR;
+  const cx = w / 2,
+    cy = h / 2;
 
   // сетка
   gctx.save();
   gctx.translate(cx, cy);
-  gctx.globalAlpha = 0.25;
-  gctx.strokeStyle = "#2a3a76";
+  gctx.globalAlpha = 0.14;
+  gctx.strokeStyle = "#ffffff";
   gctx.lineWidth = 1;
   for (const r of [maxR / 3, (2 * maxR) / 3, maxR]) {
     gctx.beginPath();
@@ -1102,311 +1210,814 @@ function tick() {
   requestAnimationFrame(tick);
 }
 
-// Скриншот
 // =============================================================================
-// СКРИНШОТ БЕЗ БИБЛИОТЕК
-// =============================================================================
-
-// Скриншот
-// =============================================================================
-// СКРИНШОТ БЕЗ БИБЛИОТЕК
+// ВЫСОКОКАЧЕСТВЕННЫЙ 2× RETINA ЭКСПОРТ СКРИНШОТА PNG (SONORA OBSERVATORY POSTER)
 // =============================================================================
 
-// Берём текущий canvas и "приводим" его к экранному размеру (убираем dpr-раздувание)
-function grabCanvasSnapshot(canvasEl) {
-  const rect = canvasEl.getBoundingClientRect();
-
-  // создаём временный холст размеров в CSS-пикселях (что человек реально видит)
-  const temp = document.createElement("canvas");
-  temp.width = Math.round(rect.width);
-  temp.height = Math.round(rect.height);
-
-  const tctx = temp.getContext("2d");
-
-  // Рисуем в temp оригинальный холст, рескейлим если retina
-  tctx.drawImage(
-    canvasEl,
-    0,
-    0,
-    canvasEl.width,
-    canvasEl.height,
-    0,
-    0,
-    temp.width,
-    temp.height
-  );
-
-  return {
-    w: temp.width,
-    h: temp.height,
-    img: temp,
-  };
-}
-
-// Берём сразу обе сцены (для режима "both")
-function grabBothSnapshots() {
-  const snapA = grabCanvasSnapshot(hc); // верхняя сцена
-  const snapB = grabCanvasSnapshot(gc); // нижняя сцена
-
-  return {
-    totalW: Math.max(snapA.w, snapB.w),
-    totalH: snapA.h + 24 + snapB.h, // 24 px зазор между сценами
-    snapA,
-    snapB,
-  };
-}
-
-// рисуем рамку с красивыми скруглёнными углами
 function drawRoundedRect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
   ctx.closePath();
 }
 
-// основная генерация PNG
-// основная генерация PNG
-async function makeScreenshot() {
-  // 1. какую сцену сохраняем
-  const modeSel = document.getElementById("sceneSelect");
-  const mode = modeSel ? modeSel.value : "heliocentric";
+// Рендерит 2D-сцену напрямую в чистый 2× HiDPI offscreen-холст (работает даже при скрытой 2D-вкладке)
+function render2DSnapshot(kind, targetW, targetH, dpr = 2) {
+  const temp = document.createElement("canvas");
+  temp.width = Math.max(1, Math.round(targetW * dpr));
+  temp.height = Math.max(1, Math.round(targetH * dpr));
+  const tctx = temp.getContext("2d");
+  tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  tctx.imageSmoothingEnabled = true;
+  tctx.imageSmoothingQuality = "high";
 
-  let singleScene = true;
-  let snap = null; // снимок одной сцены
-  let both = null; // снимок двух сцен
-
-  if (mode === "both") {
-    singleScene = false;
-    both = grabBothSnapshots();
+  if (kind === "geocentric") {
+    drawGeo(simTimeGeo, { ctx: tctx, w: targetW, h: targetH });
   } else {
-    const srcCanvas = mode === "geocentric" ? gc : hc;
-    snap = grabCanvasSnapshot(srcCanvas);
+    drawHelio(simTimeHelio, { ctx: tctx, w: targetW, h: targetH });
+  }
+  return { w: targetW, h: targetH, dpr, img: temp };
+}
+
+function drawFramedSnapshot(ctx, snap, x, y, w, h, caption, dotColor) {
+  const r = 12;
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, r);
+  ctx.fillStyle = "#08090c";
+  ctx.fill();
+  ctx.clip();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(snap.img, 0, 0, snap.img.width, snap.img.height, x, y, w, h);
+  ctx.restore();
+
+  // Тонкая hairline-рамка кадра
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, r);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  ctx.stroke();
+
+  // Аккуратный бейдж подписи сцены в левом верхнем углу кадра (для композиций из 2–3 сцен)
+  if (caption) {
+    ctx.font = "500 11.5px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif";
+    const tw = ctx.measureText(caption).width;
+    const bw = tw + 30;
+    const bh = 24;
+    const bx = x + 12;
+    const by = y + 12;
+    drawRoundedRect(ctx, bx, by, bw, bh, 8);
+    ctx.fillStyle = "rgba(13,14,19,0.82)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(bx + 12, by + bh / 2, 3.2, 0, TAU);
+    ctx.fillStyle = dotColor || "#e8a855";
+    ctx.fill();
+
+    ctx.fillStyle = "#e8ecf4";
+    ctx.textBaseline = "middle";
+    ctx.fillText(caption, bx + 21, by + bh / 2 + 0.5);
+  }
+  ctx.restore();
+}
+
+function composeScreenshotPoster(mode) {
+  const EXPORT_DPR = 2;
+
+  // 1. Захват сцен в высоком разрешении (2× Retina)
+  let layout = "single";
+  let snapMain = null;
+  let snapA = null;
+  let snapB = null;
+
+  if (mode === "split") {
+    layout = "split";
+    snapMain =
+      typeof window.neptune3DCapture === "function"
+        ? window.neptune3DCapture({ width: 760, height: 696, dpr: EXPORT_DPR })
+        : render2DSnapshot("heliocentric", 760, 696, EXPORT_DPR);
+    snapA = render2DSnapshot("heliocentric", 480, 340, EXPORT_DPR);
+    snapB = render2DSnapshot("geocentric", 480, 340, EXPORT_DPR);
+  } else if (mode === "both") {
+    layout = "both";
+    snapA = render2DSnapshot("heliocentric", 640, 560, EXPORT_DPR);
+    snapB = render2DSnapshot("geocentric", 640, 560, EXPORT_DPR);
+  } else if (mode === "scene3d" && typeof window.neptune3DCapture === "function") {
+    snapMain = window.neptune3DCapture({ dpr: EXPORT_DPR });
+    // Ограничиваем пропорции, чтобы карточка всегда выглядела гармонично
+    if (snapMain.w > 1280) {
+      const k = 1280 / snapMain.w;
+      snapMain = { ...snapMain, w: Math.round(snapMain.w * k), h: Math.round(snapMain.h * k) };
+    }
+  } else if (mode === "geocentric") {
+    snapMain = render2DSnapshot("geocentric", 1120, 780, EXPORT_DPR);
+  } else {
+    snapMain = render2DSnapshot("heliocentric", 1200, 760, EXPORT_DPR);
   }
 
-  // 3. соберём данные для текста
-  const title = "Нептун и его спутники";
-
+  // 2. Сбор актуальной телеметрии
   const now = new Date();
   const pad = (n) => String(n).padStart(2, "0");
-  const timestamp = `${pad(now.getDate())}.${pad(
-    now.getMonth() + 1
-  )}.${now.getFullYear()}, ${pad(now.getHours())}:${pad(
-    now.getMinutes()
-  )}:${pad(now.getSeconds())}`;
+  const timestamp = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()} · ${pad(
+    now.getHours()
+  )}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+
+  const state3d =
+    typeof window.neptune3DGetState === "function" ? window.neptune3DGetState() : null;
 
   const modelText = modelSel
     ? modelSel.options[modelSel.selectedIndex].textContent.trim()
-    : "";
-
-  const zoomText =
-    mode === "heliocentric"
-      ? `масштаб: ${helioZoom.toFixed(1)}×`
-      : `масштаб: 1×`;
-
+    : "Круговая";
   const obsVal = obsSel
     ? obsSel.options[obsSel.selectedIndex].textContent.trim()
-    : "";
+    : "Протей";
   const objVal = objSel
     ? objSel.options[objSel.selectedIndex].textContent.trim()
-    : "";
+    : "Тритон";
   const rhoVal = rhoEl ? rhoEl.textContent.trim() : "—";
   const lambdaVal = lambdaEl ? lambdaEl.textContent.trim() : "—";
   const motionVal = motionEl ? motionEl.textContent.trim() : "—";
 
-  const footerText = "Учебный проект — Нептун и спутники";
+  const TITLES = {
+    scene3d: "3D Кеплер · Система Нептуна",
+    heliocentric: "Нептуноцентрическая плоскость (2D)",
+    geocentric: `Относительная траектория (${objVal} − ${obsVal})`,
+    both: "2D Орбитальная плоскость и траектория B − A",
+    split: "Neptune Studio · Сплит-композиция 3D + 2D",
+  };
+  const posterTitle = TITLES[mode] || "Нептун и 16 спутников";
 
-  // 4. размеры финального изображения
-  const PAD_X = 24;
-  const PAD_TOP = 36;
+  const modePill =
+    mode === "scene3d"
+      ? state3d && state3d.realScale
+        ? "Масштаб 1:1 NASA"
+        : "Обзорный масштаб 3D"
+      : mode === "split"
+      ? `${state3d && state3d.realScale ? "1:1 NASA" : "Обзорный 3D"} · ${modelText}`
+      : `${modelText} · ${mode === "heliocentric" ? `зум ${helioZoom.toFixed(1)}×` : "16 лун"}`;
 
-  const LINE_GAP = 6;
+  // 4 контекстных карточки телеметрии под кадром
+  let cards;
+  if (mode === "scene3d" && state3d) {
+    cards = [
+      {
+        label: "ФОКУС СЦЕНЫ",
+        value: state3d.focusName,
+        sub: state3d.subtitle || "Система Нептуна",
+      },
+      {
+        label: state3d.focusKey === "Neptune" ? "ЭКВАТ. РАДИУС" : "ОРБИТА И РАЗМЕР",
+        value: state3d.metricA,
+        sub: state3d.metricB,
+      },
+      {
+        label: "МАСШТАБ И СПУТНИКИ",
+        value: state3d.realScale ? "1:1 NASA (физический)" : "Обзорный масштаб",
+        sub: `${state3d.moonCount} спутников · 5 колец`,
+      },
+      {
+        label: "НЕБЕСНАЯ СФЕРА J2000",
+        value: state3d.starsOn ? "41 411 звёзд · 4K Gaia" : "Звёздный фон скрыт",
+        sub: state3d.constellationsOn ? "88 созвездий IAU включены" : "Эклиптика J2000 (ε = 23.44°)",
+      },
+    ];
+  } else {
+    cards = [
+      {
+        label: "ПАРА НАБЛЮДЕНИЯ A → B",
+        value: `${obsVal} → ${objVal}`,
+        sub: "Относительная система B − A",
+      },
+      {
+        label: "ДИСТАНЦИЯ ρ(A−B)",
+        value: `${rhoVal} Rᴺ`,
+        sub: "1 Rᴺ = 24 622 км",
+      },
+      {
+        label: "ДОЛГОТА λ И ДВИЖЕНИЕ",
+        value: `${lambdaVal}°`,
+        sub: `Движение: ${motionVal}`,
+      },
+      {
+        label: "МОДЕЛЬ И СИСТЕМА",
+        value: modelText,
+        sub: `16 спутников · 5 колец · зум ${helioZoom.toFixed(1)}×`,
+      },
+    ];
+  }
 
-  const HEADER_H = 20 + 14 + 18; // шапка
+  // 3. Геометрия постера (логические CSS-пиксели; физический PNG = ×2)
+  const OUTER = 18;
+  const PAD_X = 28;
+  const HEADER_H = 68;
+  const GAP = 16;
+  const CARDS_H = 74;
+  const FOOTER_H = 26;
 
-  const SCENE_GAP_TOP = 16;
-  const SCENE_GAP_BOTTOM = 20; // между сценой и инфоблоком
-  const SCENE_BETWEEN_GAP = 24; // между двумя сценами
+  let contentW, contentH;
+  if (layout === "split") {
+    contentW = snapMain.w + GAP + snapA.w;
+    contentH = snapMain.h;
+  } else if (layout === "both") {
+    contentW = snapA.w + GAP + snapB.w;
+    contentH = Math.max(snapA.h, snapB.h);
+  } else {
+    contentW = snapMain.w;
+    contentH = snapMain.h;
+  }
 
-  const INFO_LINE_H = 16;
-  const INFO_BLOCK_LINES = 5;
-  const INFO_BLOCK_H = INFO_BLOCK_LINES * INFO_LINE_H + 8;
+  const CARD_W = Math.max(contentW + PAD_X * 2, 920);
+  const CARD_H = PAD_X + HEADER_H + 14 + contentH + 18 + CARDS_H + 14 + FOOTER_H + 16;
+  const TOTAL_W = CARD_W + OUTER * 2;
+  const TOTAL_H = CARD_H + OUTER * 2;
 
-  const EXTRA_BOTTOM_PADDING = 24;
-  const FOOTER_H = 20;
-
-  // ширина карточки
-  const CARD_WIDTH = Math.max(
-    (singleScene ? snap.w : both.totalW) + PAD_X * 2,
-    800
-  );
-
-  // высота карточки
-  const sceneBlockHeight = singleScene ? snap.h : both.totalH; // обе сцены подряд + зазор
-
-  const CARD_HEIGHT =
-    PAD_TOP +
-    HEADER_H +
-    SCENE_GAP_TOP +
-    sceneBlockHeight +
-    SCENE_GAP_BOTTOM +
-    INFO_BLOCK_H +
-    EXTRA_BOTTOM_PADDING +
-    FOOTER_H +
-    16;
-
-  // создаём итоговый canvas
   const out = document.createElement("canvas");
-  out.width = CARD_WIDTH;
-  out.height = CARD_HEIGHT;
+  out.width = Math.round(TOTAL_W * EXPORT_DPR);
+  out.height = Math.round(TOTAL_H * EXPORT_DPR);
   const ctx = out.getContext("2d");
+  ctx.setTransform(EXPORT_DPR, 0, 0, EXPORT_DPR, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
 
-  // фон всего кадра
-  ctx.fillStyle = "#0c1228";
-  ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
+  // Внешний фон
+  ctx.fillStyle = "#07080b";
+  ctx.fillRect(0, 0, TOTAL_W, TOTAL_H);
 
-  // карточка
-  const CARD_RADIUS = 14;
+  // Основная матово-обсидиановая карточка
   ctx.save();
-  drawRoundedRect(ctx, 8, 8, CARD_WIDTH - 16, CARD_HEIGHT - 16, CARD_RADIUS);
-  ctx.fillStyle = "#0f1630";
+  drawRoundedRect(ctx, OUTER, OUTER, CARD_W, CARD_H, 16);
+  ctx.fillStyle = "#111318";
   ctx.fill();
   ctx.lineWidth = 1;
-  ctx.strokeStyle = "rgba(120,150,255,0.2)";
+  ctx.strokeStyle = "rgba(255,255,255,0.1)";
   ctx.stroke();
   ctx.restore();
 
-  const innerX = 8 + PAD_X;
-  let cursorY = 8 + PAD_TOP;
+  const leftX = OUTER + PAD_X;
+  const rightX = OUTER + CARD_W - PAD_X;
+  const topY = OUTER + PAD_X;
 
-  // ===== HEADER =====
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "16px system-ui, -apple-system, Segoe UI, Roboto, Arial";
-  ctx.fillText(title, innerX, cursorY);
+  // ===== ШАПКА ПОСТЕРА =====
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(leftX + 4, topY + 7, 3.5, 0, TAU);
+  ctx.fillStyle = mode === "geocentric" ? "#e46e5b" : mode === "heliocentric" ? "#689eff" : "#e8a855";
+  ctx.fill();
 
-  cursorY += 18;
-  ctx.fillStyle = "rgba(255,255,255,0.7)";
-  ctx.font = "13px system-ui, -apple-system, Segoe UI, Roboto, Arial";
-  ctx.fillText(timestamp, innerX, cursorY);
+  ctx.font = "600 10.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+  ctx.fillStyle = "rgba(255,255,255,0.48)";
+  ctx.textBaseline = "middle";
+  ctx.fillText("NEPTUNE · ORBITAL STUDIO · ICRS J2000 · Rᴺ = 24 622 KM", leftX + 15, topY + 7.5);
 
-  cursorY += 20;
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "13px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+  ctx.font = "600 21px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif";
+  ctx.fillStyle = "#f3f5fa";
+  ctx.fillText(posterTitle, leftX, topY + 34);
 
-  const modelStr = `Модель: ${modelText}`;
-  const zoomStr = zoomText;
-  ctx.fillText(modelStr, innerX, cursorY);
+  // Правая часть шапки: дата + плашка режима
+  ctx.font = "500 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+  const tsW = ctx.measureText(timestamp).width;
+  ctx.fillStyle = "rgba(255,255,255,0.5)";
+  ctx.fillText(timestamp, rightX - tsW, topY + 8);
 
-  const modelWidth = ctx.measureText(modelStr).width;
-  ctx.fillStyle = "rgba(255,255,255,0.7)";
-  ctx.fillText(zoomStr, innerX + modelWidth + 20, cursorY);
+  ctx.font = "500 11.5px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif";
+  const pillW = ctx.measureText(modePill).width + 22;
+  const pillH = 26;
+  const pillX = rightX - pillW;
+  const pillY = topY + 21;
+  drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 9);
+  ctx.fillStyle = "rgba(255,255,255,0.06)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = "#dde3f0";
+  ctx.fillText(modePill, pillX + 11, pillY + pillH / 2 + 0.5);
 
-  // подпись первой сцены
-  cursorY += 24;
-  ctx.fillStyle = "rgba(200,205,230,0.6)";
-  ctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+  // Тонкий разделитель под шапкой
+  const sepY = topY + HEADER_H - 4;
+  ctx.beginPath();
+  ctx.moveTo(leftX, sepY);
+  ctx.lineTo(rightX, sepY);
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
 
-  // параметры для выравнивания сцены по центру с оптической коррекцией
-  const sceneAvailableLeft = innerX;
-  const sceneAvailableRight = CARD_WIDTH - innerX - 24; // симметричная визуальная "подушка"
-  const sceneAvailableWidth = sceneAvailableRight - sceneAvailableLeft;
-  const OPTICAL_SHIFT = 12; // центрировал Канвансы, визуально они выглядят ровно
+  // ===== ОБЛАСТЬ СЦЕН(Ы) — СТРОГО ПО ЦЕНТРУ =====
+  const stageY = topY + HEADER_H + 14;
+  const innerW = CARD_W - PAD_X * 2;
+  const startX = leftX + Math.round((innerW - contentW) / 2);
 
-  if (singleScene) {
-    const sceneLabel =
-      mode === "geocentric"
-        ? "Относительная траектория (B − A)"
-        : "Гелиоцентрическая сцена";
-    ctx.fillText(sceneLabel, innerX, cursorY);
-
-    // от подписи до канваса
-    cursorY += SCENE_GAP_TOP + 12;
-
-    // позиция сцены по X с учётом оптического сдвига
-    const sceneOffsetX =
-      sceneAvailableLeft +
-      (sceneAvailableWidth - snap.img.width) / 2 +
-      OPTICAL_SHIFT;
-
-    // рисуем сцену
-    ctx.drawImage(snap.img, sceneOffsetX, cursorY);
-
-    // после сцены → вниз
-    cursorY += snap.h + SCENE_GAP_BOTTOM + 20;
+  if (layout === "split") {
+    drawFramedSnapshot(ctx, snapMain, startX, stageY, snapMain.w, snapMain.h, "3D Кеплер · WebGL", "#e8a855");
+    const col2X = startX + snapMain.w + GAP;
+    drawFramedSnapshot(ctx, snapA, col2X, stageY, snapA.w, snapA.h, "2D Плоскость", "#689eff");
+    drawFramedSnapshot(
+      ctx,
+      snapB,
+      col2X,
+      stageY + snapA.h + GAP,
+      snapB.w,
+      snapB.h,
+      `Траектория ${objVal} − ${obsVal}`,
+      "#e46e5b"
+    );
+  } else if (layout === "both") {
+    drawFramedSnapshot(ctx, snapA, startX, stageY, snapA.w, snapA.h, "Нептуноцентрическая плоскость (2D)", "#689eff");
+    drawFramedSnapshot(
+      ctx,
+      snapB,
+      startX + snapA.w + GAP,
+      stageY,
+      snapB.w,
+      snapB.h,
+      `Относительная траектория (${objVal} − ${obsVal})`,
+      "#e46e5b"
+    );
   } else {
-    // обе сцены
-    // ===== первая сцена =====
-    ctx.fillText("Гелиоцентрическая сцена", innerX, cursorY);
-
-    cursorY += SCENE_GAP_TOP + 12;
-
-    const sceneOffsetX_A =
-      sceneAvailableLeft +
-      (sceneAvailableWidth - both.snapA.img.width) / 2 +
-      OPTICAL_SHIFT;
-
-    ctx.drawImage(both.snapA.img, sceneOffsetX_A, cursorY);
-
-    cursorY += both.snapA.h + SCENE_BETWEEN_GAP;
-
-    // ===== вторая сцена =====
-    ctx.fillText("Относительная траектория (B − A)", innerX, cursorY);
-
-    cursorY += 12;
-
-    const sceneOffsetX_B =
-      sceneAvailableLeft +
-      (sceneAvailableWidth - both.snapB.img.width) / 2 +
-      OPTICAL_SHIFT;
-
-    ctx.drawImage(both.snapB.img, sceneOffsetX_B, cursorY);
-
-    cursorY += both.snapB.h + SCENE_GAP_BOTTOM + 20;
+    drawFramedSnapshot(ctx, snapMain, startX, stageY, snapMain.w, snapMain.h, null, null);
   }
 
-  // ===== INFO BLOCK =====
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "13px system-ui, -apple-system, Segoe UI, Roboto, Arial";
-  ctx.fillText(`Наблюдатель A: ${obsVal}`, innerX, cursorY);
-  cursorY += INFO_LINE_H;
+  // ===== 4 КАРТОЧКИ ТЕЛЕМЕТРИИ =====
+  const cardsY = stageY + contentH + 18;
+  const cardGap = 12;
+  const singleCardW = (innerW - cardGap * 3) / 4;
 
-  ctx.fillText(`Объект B: ${objVal}`, innerX, cursorY);
-  cursorY += INFO_LINE_H;
+  ctx.save();
+  for (let i = 0; i < cards.length; i++) {
+    const c = cards[i];
+    const cx = leftX + i * (singleCardW + cardGap);
+    drawRoundedRect(ctx, cx, cardsY, singleCardW, CARDS_H, 10);
+    ctx.fillStyle = "#171920";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
 
-  ctx.fillText(`ρ(A−B): ${rhoVal} Rᴺ`, innerX, cursorY);
-  cursorY += INFO_LINE_H;
+    ctx.textBaseline = "top";
+    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+    ctx.fillStyle = "rgba(255,255,255,0.44)";
+    ctx.fillText(c.label, cx + 14, cardsY + 12, singleCardW - 28);
 
-  ctx.fillText(`λ: ${lambdaVal}°`, innerX, cursorY);
-  cursorY += INFO_LINE_H;
+    ctx.font = "600 14.5px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif";
+    ctx.fillStyle = "#f2f4f8";
+    ctx.fillText(c.value, cx + 14, cardsY + 29, singleCardW - 28);
 
-  ctx.fillText(`Движение: ${motionVal}`, innerX, cursorY);
-  cursorY += INFO_LINE_H + LINE_GAP;
+    ctx.font = "400 11px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif";
+    ctx.fillStyle = "rgba(255,255,255,0.56)";
+    ctx.fillText(c.sub, cx + 14, cardsY + 51, singleCardW - 28);
+  }
+  ctx.restore();
 
-  cursorY += 20; // воздух перед футером
+  // ===== ФУТЕР =====
+  const footerY = cardsY + CARDS_H + 22;
+  ctx.save();
+  ctx.textBaseline = "middle";
+  ctx.font = "500 10.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+  ctx.fillStyle = "rgba(255,255,255,0.38)";
+  ctx.fillText(
+    `PNG ${out.width}×${out.height} px (2× Retina) · NASA JPL / Hipparcos J2000 / Gaia DR2`,
+    leftX,
+    footerY
+  );
+  const brand = "Neptune Orbital Studio";
+  const brandW = ctx.measureText(brand).width;
+  ctx.fillText(brand, rightX - brandW, footerY);
+  ctx.restore();
 
-  // ===== FOOTER =====
-  ctx.fillStyle = "rgba(255,255,255,0.6)";
-  ctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Arial";
-  const footerW = ctx.measureText(footerText).width;
-  const footerY = CARD_HEIGHT - 36;
-  ctx.fillText(footerText, CARD_WIDTH - 16 - footerW - 8, footerY);
-
-  // 5. скачать PNG
-  const a = document.createElement("a");
-  const tsForName = now.toISOString().replace(/[:.]/g, "-");
-  a.download = `neptune_${mode}_${tsForName}.png`;
-  a.href = out.toDataURL("image/png");
-  a.click();
+  return { canvas: out, now, mode };
 }
 
-// слушатель кнопки
+window.neptuneRenderScreenshotCanvas = function (mode) {
+  const modeSel = document.getElementById("sceneSelect");
+  const m = mode || (modeSel ? modeSel.value : "scene3d");
+  return composeScreenshotPoster(m).canvas;
+};
+
+async function makeScreenshot() {
+  const modeSel = document.getElementById("sceneSelect");
+  const mode = modeSel ? modeSel.value : "scene3d";
+
+  const { canvas: out, now } = composeScreenshotPoster(mode);
+  const tsForName = now.toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  const filename = `neptune_${mode}_${tsForName}.png`;
+
+  window.neptuneLastScreenshotMeta = {
+    mode,
+    width: out.width,
+    height: out.height,
+    filename,
+  };
+
+  // Надёжное скачивание через Blob (без ограничения длины dataURL на больших 2× PNG)
+  const triggerDownload = (url, revoke) => {
+    const a = document.createElement("a");
+    a.download = filename;
+    a.href = url;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    if (revoke) setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+
+  if (out.toBlob) {
+    out.toBlob((blob) => {
+      if (blob) {
+        triggerDownload(URL.createObjectURL(blob), true);
+      } else {
+        triggerDownload(out.toDataURL("image/png"), false);
+      }
+    }, "image/png");
+  } else {
+    triggerDownload(out.toDataURL("image/png"), false);
+  }
+
+  // Тактильный отклик на кнопке экспорта
+  if (screenshotBtn) {
+    const labelSpan = screenshotBtn.querySelector("span");
+    if (labelSpan) {
+      const orig = labelSpan.dataset.origText || labelSpan.textContent;
+      labelSpan.dataset.origText = orig;
+      labelSpan.textContent = `PNG ${out.width}×${out.height} ✓`;
+      clearTimeout(screenshotBtn._resetTimer);
+      screenshotBtn._resetTimer = setTimeout(() => {
+        labelSpan.textContent = orig;
+      }, 1800);
+    }
+  }
+}
+
+// слушатель кнопки скриншота
 const screenshotBtn = document.getElementById("screenshot");
 if (screenshotBtn) {
   screenshotBtn.addEventListener("click", () => {
     makeScreenshot();
   });
 }
+
+// =============================================================================
+// ПЕРЕКЛЮЧАТЕЛЬ РАБОЧИХ СЦЕН, ВКЛАДОК ИНСПЕКТОРА И МОДЕЛИ (SONORA STUDIO)
+// =============================================================================
+(function initStudioUI() {
+  const stageArea = document.getElementById("stageArea");
+  const titleEl = document.getElementById("activeViewTitle");
+  const topbar3dPresets = document.getElementById("topbar3dPresets");
+  const viewBtns = Array.from(document.querySelectorAll("[data-view]"));
+
+  const VIEW_TITLES = {
+    "3d": "3D Кеплер · Система Нептуна",
+    helio: "Нептуноцентрическая плоскость (2D)",
+    geo: "Относительная траектория (B − A)",
+    split: "Сплит-студия · Все сцены",
+  };
+
+  const VIEW_TO_EXPORT_SCENE = {
+    "3d": "scene3d",
+    helio: "heliocentric",
+    geo: "geocentric",
+    split: "split",
+  };
+  const sceneSelectEl = document.getElementById("sceneSelect");
+
+  function setView(view) {
+    if (!stageArea) return;
+    if (!VIEW_TITLES[view]) view = "3d";
+    stageArea.setAttribute("data-active-view", view);
+    if (titleEl) titleEl.textContent = VIEW_TITLES[view];
+    if (topbar3dPresets) {
+      topbar3dPresets.style.display =
+        view === "3d" || view === "split" ? "" : "none";
+    }
+    if (sceneSelectEl && VIEW_TO_EXPORT_SCENE[view]) {
+      sceneSelectEl.value = VIEW_TO_EXPORT_SCENE[view];
+    }
+    for (const btn of viewBtns) {
+      const active = btn.dataset.view === view;
+      btn.classList.toggle("is-active", active);
+      if (btn.getAttribute("role") === "tab") {
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      }
+    }
+    requestAnimationFrame(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+  }
+
+  for (const btn of viewBtns) {
+    btn.addEventListener("click", () => setView(btn.dataset.view));
+  }
+
+  if (stageArea) {
+    window.neptuneSetView = setView;
+    window.neptuneGetView = () => stageArea.getAttribute("data-active-view") || "3d";
+    setView(stageArea.getAttribute("data-active-view") || "3d");
+  }
+
+  // Вкладки правого инспектора
+  const inspTabs = Array.from(document.querySelectorAll(".insp-tab[data-insp-tab]"));
+  const inspPanels = Array.from(document.querySelectorAll(".insp-panel[data-insp-panel]"));
+  for (const tab of inspTabs) {
+    tab.addEventListener("click", () => {
+      const target = tab.dataset.inspTab;
+      for (const t of inspTabs) {
+        const active = t.dataset.inspTab === target;
+        t.classList.toggle("is-active", active);
+        t.setAttribute("aria-selected", active ? "true" : "false");
+      }
+      for (const p of inspPanels) {
+        p.classList.toggle("is-active", p.dataset.inspPanel === target);
+      }
+    });
+  }
+
+  // Сегмент-переключатель модели орбит (Круговая / Кеплер)
+  const modelSegBtns = Array.from(
+    document.querySelectorAll("#modelSegmented [data-model]")
+  );
+  if (modelSel && modelSegBtns.length) {
+    const syncModelSeg = (val) => {
+      modelSel.value = val;
+      for (const b of modelSegBtns) {
+        b.classList.toggle("is-active", b.dataset.model === val);
+      }
+    };
+    for (const b of modelSegBtns) {
+      b.addEventListener("click", () => {
+        syncModelSeg(b.dataset.model);
+        modelSel.dispatchEvent(new Event("change"));
+      });
+    }
+    modelSel.addEventListener("change", () => {
+      trail.length = 0;
+      if (pathEnabled) buildPathFromNow();
+    });
+    syncModelSeg(modelSel.value || "circular");
+  }
+
+  // Кастомные выпадающие списки (.studio-dropdown) вместо системных <select>
+  (function initStudioDropdowns() {
+    const CHEVRON_SVG =
+      '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">' +
+      '<path d="M2.75 4.5L6 7.75L9.25 4.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>' +
+      "</svg>";
+    const CHECK_SVG =
+      '<svg class="studio-dropdown__check" viewBox="0 0 14 14" aria-hidden="true">' +
+      '<path d="M2.8 7.3L5.6 10.1L11.2 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      "</svg>";
+
+    const instances = [];
+    const nativeValueDesc = Object.getOwnPropertyDescriptor(
+      HTMLSelectElement.prototype,
+      "value"
+    );
+
+    function closeAll(except) {
+      for (const inst of instances) {
+        if (inst !== except) inst.close();
+      }
+    }
+
+    function enhanceSelect(selectEl) {
+      if (!selectEl || selectEl.dataset.dropdownEnhanced === "1") return;
+      selectEl.dataset.dropdownEnhanced = "1";
+
+      const isPill = selectEl.classList.contains("studio-select--pill");
+      const wrap = document.createElement("div");
+      wrap.className = "studio-dropdown" + (isPill ? " studio-dropdown--pill" : "");
+
+      const trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.className = "studio-dropdown__trigger";
+      trigger.setAttribute("aria-haspopup", "listbox");
+      trigger.setAttribute("aria-expanded", "false");
+      const ariaLabel = selectEl.getAttribute("aria-label");
+      if (ariaLabel) trigger.setAttribute("aria-label", ariaLabel);
+
+      const labelSpan = document.createElement("span");
+      labelSpan.className = "studio-dropdown__label";
+      const chevronSpan = document.createElement("span");
+      chevronSpan.className = "studio-dropdown__chevron";
+      chevronSpan.innerHTML = CHEVRON_SVG;
+
+      trigger.appendChild(labelSpan);
+      trigger.appendChild(chevronSpan);
+
+      const menu = document.createElement("div");
+      menu.className = "studio-dropdown__menu";
+      menu.setAttribute("role", "listbox");
+      document.body.appendChild(menu);
+
+      // Встраиваем wrapper на место select, оставляя сам select синхронизированным
+      selectEl.parentNode.insertBefore(wrap, selectEl);
+      wrap.appendChild(selectEl);
+      wrap.appendChild(trigger);
+      selectEl.classList.add("is-enhanced");
+      selectEl.tabIndex = -1;
+
+      let isOpen = false;
+      let optionBtns = [];
+      let activeIdx = -1;
+
+      function syncLabel() {
+        const selOpt =
+          selectEl.options[selectEl.selectedIndex] || selectEl.options[0];
+        labelSpan.textContent = selOpt ? selOpt.textContent : "—";
+        const curVal = selectEl.value;
+        for (const btn of optionBtns) {
+          const matched = btn.dataset.val === curVal;
+          btn.classList.toggle("is-selected", matched);
+          btn.setAttribute("aria-selected", matched ? "true" : "false");
+        }
+      }
+
+      function rebuildOptions() {
+        menu.innerHTML = "";
+        optionBtns = [];
+        const curVal = selectEl.value;
+        for (let i = 0; i < selectEl.options.length; i++) {
+          const opt = selectEl.options[i];
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "studio-dropdown__option";
+          btn.setAttribute("role", "option");
+          btn.dataset.val = opt.value;
+          btn.dataset.idx = String(i);
+          const matched = opt.value === curVal;
+          if (matched) btn.classList.add("is-selected");
+          btn.setAttribute("aria-selected", matched ? "true" : "false");
+
+          const textSpan = document.createElement("span");
+          textSpan.textContent = opt.textContent;
+          btn.appendChild(textSpan);
+          btn.insertAdjacentHTML("beforeend", CHECK_SVG);
+
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (selectEl.value !== opt.value) {
+              selectEl.value = opt.value;
+              selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+            syncLabel();
+            inst.close();
+            trigger.focus();
+          });
+
+          menu.appendChild(btn);
+          optionBtns.push(btn);
+        }
+        syncLabel();
+      }
+
+      function positionMenu() {
+        const rect = trigger.getBoundingClientRect();
+        const menuW = Math.max(rect.width, isPill ? 168 : rect.width);
+        const estH = Math.min(276, Math.max(44, optionBtns.length * 32 + 12));
+        const spaceBelow = window.innerHeight - rect.bottom - 10;
+        const flipUp = spaceBelow < estH && rect.top > estH + 10;
+
+        let left = rect.left;
+        if (left + menuW > window.innerWidth - 10) {
+          left = Math.max(10, window.innerWidth - menuW - 10);
+        }
+
+        menu.style.width = `${Math.round(menuW)}px`;
+        menu.style.left = `${Math.round(left)}px`;
+        menu.classList.toggle("is-flipped", flipUp);
+        if (flipUp) {
+          menu.style.top = "auto";
+          menu.style.bottom = `${Math.round(window.innerHeight - rect.top + 6)}px`;
+        } else {
+          menu.style.bottom = "auto";
+          menu.style.top = `${Math.round(rect.bottom + 6)}px`;
+        }
+      }
+
+      function highlight(idx) {
+        if (!optionBtns.length) return;
+        activeIdx = (idx + optionBtns.length) % optionBtns.length;
+        for (let i = 0; i < optionBtns.length; i++) {
+          optionBtns[i].classList.toggle("is-highlighted", i === activeIdx);
+        }
+        optionBtns[activeIdx].scrollIntoView({ block: "nearest" });
+      }
+
+      const inst = {
+        open() {
+          if (isOpen) return;
+          closeAll(inst);
+          rebuildOptions();
+          positionMenu();
+          isOpen = true;
+          wrap.classList.add("is-open");
+          menu.classList.add("is-open");
+          trigger.setAttribute("aria-expanded", "true");
+          const selIdx = Math.max(0, selectEl.selectedIndex);
+          highlight(selIdx);
+        },
+        close() {
+          if (!isOpen) return;
+          isOpen = false;
+          wrap.classList.remove("is-open");
+          menu.classList.remove("is-open");
+          trigger.setAttribute("aria-expanded", "false");
+          for (const b of optionBtns) b.classList.remove("is-highlighted");
+        },
+      };
+
+      trigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (isOpen) inst.close();
+        else inst.open();
+      });
+
+      trigger.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          if (!isOpen) {
+            inst.open();
+          } else {
+            highlight(activeIdx + (e.key === "ArrowDown" ? 1 : -1));
+          }
+        } else if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          if (!isOpen) {
+            inst.open();
+          } else if (activeIdx >= 0 && optionBtns[activeIdx]) {
+            optionBtns[activeIdx].click();
+          }
+        } else if (e.key === "Escape" && isOpen) {
+          e.preventDefault();
+          inst.close();
+        }
+      });
+
+      // Поддержка клика по <label for="...">
+      if (selectEl.id) {
+        const lbl = document.querySelector(`label[for="${selectEl.id}"]`);
+        if (lbl) {
+          lbl.addEventListener("click", (e) => {
+            e.preventDefault();
+            trigger.focus();
+            if (isOpen) inst.close();
+            else inst.open();
+          });
+        }
+      }
+
+      // 2-сторонняя синхронизация с программным selectEl.value = ... и добавлением <option>
+      if (nativeValueDesc && nativeValueDesc.set && nativeValueDesc.get) {
+        Object.defineProperty(selectEl, "value", {
+          configurable: true,
+          get() {
+            return nativeValueDesc.get.call(this);
+          },
+          set(v) {
+            nativeValueDesc.set.call(this, v);
+            syncLabel();
+          },
+        });
+      }
+      selectEl.addEventListener("change", syncLabel);
+      if (typeof MutationObserver !== "undefined") {
+        new MutationObserver(() => rebuildOptions()).observe(selectEl, {
+          childList: true,
+          subtree: true,
+        });
+      }
+
+      rebuildOptions();
+      instances.push(inst);
+    }
+
+    document.querySelectorAll("select.studio-select").forEach(enhanceSelect);
+
+    document.addEventListener("click", (e) => {
+      if (
+        !e.target.closest(".studio-dropdown") &&
+        !e.target.closest(".studio-dropdown__menu")
+      ) {
+        closeAll(null);
+      }
+    });
+    window.addEventListener("resize", () => closeAll(null));
+    document.addEventListener(
+      "scroll",
+      (e) => {
+        if (!e.target || !e.target.closest || !e.target.closest(".studio-dropdown__menu")) {
+          closeAll(null);
+        }
+      },
+      true
+    );
+  })();
+})();
 
 tick();
