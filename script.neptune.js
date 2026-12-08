@@ -637,22 +637,24 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawTag(ctx, text, x, y) {
+function drawTag(ctx, text, x, y, accentColor = null) {
   ctx.save();
-  ctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Arial";
-  const padX = 6;
+  ctx.font = '500 11.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  const padX = 7;
   const m = ctx.measureText(text);
   const w = Math.ceil(m.width) + padX * 2;
-  const h = 16;
-  ctx.globalAlpha = 0.92;
-  ctx.fillStyle = "rgba(18,19,24,0.88)";
-  ctx.strokeStyle = "rgba(255,255,255,0.14)";
+  const h = 18;
+  ctx.globalAlpha = 0.94;
+  ctx.fillStyle = "rgba(15, 17, 22, 0.90)";
+  ctx.strokeStyle = accentColor || "rgba(255, 255, 255, 0.18)";
+  ctx.lineWidth = 1;
   roundRect(ctx, x, y - h / 2, w, h, 6);
   ctx.fill();
   ctx.stroke();
   ctx.globalAlpha = 1;
-  ctx.fillStyle = "#eef0f4";
-  ctx.fillText(text, x + padX, y + 4);
+  ctx.fillStyle = "#f2f4f8";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + padX, y + 0.5);
   ctx.restore();
 }
 
@@ -886,27 +888,30 @@ function drawHelio(t, exportTarget = null) {
     hctx.arc(sx, sy, m.r, 0, TAU);
     hctx.stroke();
 
-    // подписи
+    // подписи (левосторонние шильдики выносятся наружу влево, правосторонние — вправо)
     if (labelsChk && labelsChk.checked) {
       const nx = sx,
         ny = sy;
       const len = Math.hypot(nx, ny) || 1;
       const ux = nx / len,
         uy = ny / len;
-      const leader = 8 + m.r;
+      const isCompact = w < 420 || h < 420;
+      const leader = (isCompact ? 10 : 12) + m.r;
       const baseX = sx + ux * leader,
         baseY = sy + uy * leader;
-      const side = sx >= 0 ? 1 : -1,
-        offSide = 10;
-      const tx = baseX + side * offSide,
-        ty = baseY;
+      const side = sx >= 0 ? 1 : -1;
+      const offSide = isCompact ? 6 : 10;
       const text = labelModeChk && labelModeChk.checked ? m.full : m.short;
 
       hctx.save();
-      hctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Arial";
-      const wText = Math.ceil(hctx.measureText(text).width) + 12;
-      const hText = 16;
+      hctx.font = '500 11.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      const wText = Math.ceil(hctx.measureText(text).width) + 14;
+      const hText = 18;
       hctx.restore();
+
+      // Якорь X — левый край плашки; для левой полуплоскости сдвигаем на ширину плашки влево!
+      const tx = side >= 0 ? baseX + offSide : baseX - offSide - wText;
+      const ty = baseY;
 
       labels.push({
         text,
@@ -923,26 +928,62 @@ function drawHelio(t, exportTarget = null) {
     }
   }
 
-  // Разведение шильдиков
+  // Разведение шильдиков: отталкивание от центра Нептуна + взаимное расталкивание + строгий clamp в границы холста
   if (labels.length) {
-    const passes = 6;
+    const padEdgeX = 8;
+    const padEdgeY = 13;
+    const minX = -w / 2 + padEdgeX;
+    const maxRight = w / 2 - padEdgeX;
+    const minY = -h / 2 + padEdgeY;
+    const maxY = h / 2 - padEdgeY;
+    const centerExclR = Math.max(24, Math.min(46, AU * 1.15 + 18));
+
+    const clampLabel = (L) => {
+      L.x = Math.max(minX, Math.min(maxRight - L.w, L.x));
+      L.y = Math.max(minY, Math.min(maxY, L.y));
+    };
+
+    const passes = 12;
     for (let pass = 0; pass < passes; pass++) {
+      // 1. Выталкиваем шильдики из центральной зоны Нептуна
+      for (const L of labels) {
+        const cxL = L.x + L.w * 0.5;
+        const cyL = L.y;
+        const distC = Math.hypot(cxL, cyL);
+        if (distC < centerExclR) {
+          const push = centerExclR - distC + 4;
+          const dx = distC > 1e-3 ? cxL / distC : L.nx;
+          const dy = distC > 1e-3 ? cyL / distC : L.ny;
+          L.x += dx * push;
+          L.y += dy * push;
+        }
+        clampLabel(L);
+      }
+
+      // 2. Попарное мягкое разведение перекрытий по оси наименьшего пересечения
       for (let i = 0; i < labels.length; i++) {
         for (let j = 0; j < i; j++) {
           const A = labels[i],
             B = labels[j];
-          const ra = { x: A.x, y: A.y - A.h / 2, w: A.w, h: A.h },
-            rb = { x: B.x, y: B.y - B.h / 2, w: B.w, h: B.h };
+          const gap = 3;
+          const ra = { x: A.x - gap, y: A.y - A.h / 2 - gap, w: A.w + gap * 2, h: A.h + gap * 2 };
+          const rb = { x: B.x - gap, y: B.y - B.h / 2 - gap, w: B.w + gap * 2, h: B.h + gap * 2 };
           if (rectsOverlap(ra, rb)) {
-            const tx = -A.ny,
-              ty = A.nx;
-            const overlapX =
-              Math.min(ra.x + ra.w, rb.x + rb.w) - Math.max(ra.x, rb.x);
-            const overlapY =
-              Math.min(ra.y + ra.h, rb.y + rb.h) - Math.max(ra.y, rb.y);
-            const shift = Math.max(overlapX, overlapY) + 6;
-            A.x += tx * shift * (A.side >= 0 ? 1 : -1);
-            A.y += ty * shift * (A.side >= 0 ? 1 : -1);
+            const overlapX = Math.min(ra.x + ra.w, rb.x + rb.w) - Math.max(ra.x, rb.x);
+            const overlapY = Math.min(ra.y + ra.h, rb.y + rb.h) - Math.max(ra.y, rb.y);
+            if (overlapY <= overlapX) {
+              const dirY = A.y >= B.y ? 1 : -1;
+              const shiftY = overlapY * 0.55 + 1;
+              A.y += dirY * shiftY;
+              B.y -= dirY * shiftY;
+            } else {
+              const dirX = A.x + A.w * 0.5 >= B.x + B.w * 0.5 ? 1 : -1;
+              const shiftX = overlapX * 0.55 + 1;
+              A.x += dirX * shiftX;
+              B.x -= dirX * shiftX;
+            }
+            clampLabel(A);
+            clampLabel(B);
           }
         }
       }
@@ -969,19 +1010,22 @@ function drawHelio(t, exportTarget = null) {
   }
 
   for (const L of labels) {
-    const px = L.sx + L.nx * 8,
-      py = L.sy + L.ny * 8;
-    hctx.save();
-    hctx.globalAlpha = 0.8;
-    hctx.strokeStyle = "rgba(220,230,255,0.6)";
-    hctx.lineWidth = 1;
-    hctx.beginPath();
-    hctx.moveTo(L.sx, L.sy);
-    hctx.lineTo(px, py);
-    hctx.lineTo(L.x, L.y);
-    hctx.stroke();
-    hctx.restore();
-    drawTag(hctx, L.text, L.x + 6, L.y);
+    // Присоединяем выносную линию к ближайшему краю плашки (левому или правому)
+    const attachX = L.sx < L.x ? L.x : L.sx > L.x + L.w ? L.x + L.w : L.x + L.w * 0.5;
+    const attachY = L.y;
+    const distLine = Math.hypot(attachX - L.sx, attachY - L.sy);
+    if (distLine > 3) {
+      hctx.save();
+      hctx.globalAlpha = 0.58;
+      hctx.strokeStyle = "rgba(210, 224, 252, 0.7)";
+      hctx.lineWidth = 1;
+      hctx.beginPath();
+      hctx.moveTo(L.sx, L.sy);
+      hctx.lineTo(attachX, attachY);
+      hctx.stroke();
+      hctx.restore();
+    }
+    drawTag(hctx, L.text, L.x, L.y);
   }
 
   hctx.restore(); // вернул систему координат к верхнему левому углу (DPR учтён)
@@ -1073,30 +1117,65 @@ function drawGeo(t, exportTarget = null) {
   gctx.fillRect(0, 0, w, h);
 
   const maxR = (A.a * (1 + (A.e || 0)) + B.a * (1 + (B.e || 0))) * 1.05;
-  const AU = (Math.min(w, h) / 2 - 30) / maxR;
+  const padGeo = Math.min(w, h) < 340 ? 24 : 34;
+  const AU = (Math.min(w, h) / 2 - padGeo) / maxR;
   const cx = w / 2,
     cy = h / 2;
+  const outerPx = maxR * AU;
 
-  // сетка
+  const fmtRingR = (r) => {
+    if (r >= 100) return `${Math.round(r)} Rᴺ`;
+    if (r >= 10) return `${r.toFixed(1)} Rᴺ`;
+    return `${r.toFixed(2)} Rᴺ`;
+  };
+
+  // Координатное перекрестие и концентрическая шкала дистанций (Rᴺ)
   gctx.save();
   gctx.translate(cx, cy);
-  gctx.globalAlpha = 0.14;
-  gctx.strokeStyle = "#ffffff";
+
+  gctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
   gctx.lineWidth = 1;
-  for (const r of [maxR / 3, (2 * maxR) / 3, maxR]) {
+  gctx.setLineDash([3, 5]);
+  gctx.beginPath();
+  gctx.moveTo(-outerPx, 0);
+  gctx.lineTo(outerPx, 0);
+  gctx.moveTo(0, -outerPx);
+  gctx.lineTo(0, outerPx);
+  gctx.stroke();
+  gctx.setLineDash([]);
+
+  const ringRadii = [maxR / 3, (2 * maxR) / 3, maxR];
+  for (let idx = 0; idx < ringRadii.length; idx++) {
+    const r = ringRadii[idx];
+    const rPx = r * AU;
+    gctx.strokeStyle = idx === 2 ? "rgba(255, 255, 255, 0.18)" : "rgba(255, 255, 255, 0.11)";
+    gctx.lineWidth = 1;
     gctx.beginPath();
-    gctx.arc(0, 0, r * AU, 0, TAU);
+    gctx.arc(0, 0, rPx, 0, TAU);
     gctx.stroke();
+
+    // Подпись шкалы дистанции на верхней оси каждого кольца
+    if (rPx >= 34 && (w >= 260 || idx > 0)) {
+      const lbl = fmtRingR(r);
+      gctx.font = '500 10px "JetBrains Mono", ui-monospace, monospace';
+      gctx.textAlign = "center";
+      gctx.textBaseline = "middle";
+      const tw = gctx.measureText(lbl).width + 8;
+      gctx.fillStyle = "rgba(8, 9, 12, 0.88)";
+      gctx.fillRect(-tw / 2, -rPx - 7, tw, 13);
+      gctx.fillStyle = "#8f98ad";
+      gctx.fillText(lbl, 0, -rPx);
+    }
   }
   gctx.restore();
 
-  // след
+  // Непрерывный след
   if (trail.length) {
     gctx.save();
     gctx.translate(cx, cy);
-    gctx.globalAlpha = 0.9;
-    gctx.lineWidth = 1;
-    gctx.strokeStyle = "rgba(240,240,240,0.9)";
+    gctx.globalAlpha = 0.88;
+    gctx.lineWidth = 1.25;
+    gctx.strokeStyle = "rgba(182, 208, 252, 0.85)";
     gctx.beginPath();
     gctx.moveTo(trail[0].x * AU, trail[0].y * AU);
     for (let i = 1; i < trail.length; i++)
@@ -1105,30 +1184,17 @@ function drawGeo(t, exportTarget = null) {
     gctx.restore();
   }
 
-  // точки
-  gctx.save();
-  gctx.translate(cx, cy);
-  gctx.fillStyle = A.color || "#d7e6ff";
-  gctx.beginPath();
-  gctx.arc(0, 0, 4, 0, TAU);
-  gctx.fill();
-  gctx.fillStyle = B.color || "#e6f0ff";
-  gctx.beginPath();
-  gctx.arc(rel.x * AU, rel.y * AU, 4, 0, TAU);
-  gctx.fill();
-  gctx.restore();
-
-  // путь
+  // Прогнозный путь за N суток
   if (pathEnabled && pathGeo.length) {
     gctx.save();
     gctx.translate(cx, cy);
     gctx.globalAlpha = 0.95;
     gctx.lineWidth = 2;
-    gctx.strokeStyle = "#ffffff";
+    gctx.strokeStyle = "#f5f7fb";
+    gctx.shadowColor = "rgba(130, 174, 240, 0.55)";
+    gctx.shadowBlur = 7;
 
-    // НИЖЕ — сглаженная отрисовка
     if (pathGeo.length === 1) {
-      // всего одна точка — просто рисуем её
       gctx.beginPath();
       gctx.arc(pathGeo[0].x * AU, pathGeo[0].y * AU, 2, 0, TAU);
       gctx.fillStyle = "#ffffff";
@@ -1136,32 +1202,88 @@ function drawGeo(t, exportTarget = null) {
     } else {
       gctx.beginPath();
       gctx.moveTo(pathGeo[0].x * AU, pathGeo[0].y * AU);
-
       for (let i = 1; i < pathGeo.length - 1; i++) {
         const p0 = pathGeo[i];
         const p1 = pathGeo[i + 1];
-
-        // контрольная точка = текущая точка
         const cpx = p0.x * AU;
         const cpy = p0.y * AU;
-
-        // конечная точка сегмента = середина между p0 и p1
         const endx = (p0.x + p1.x) * 0.5 * AU;
         const endy = (p0.y + p1.y) * 0.5 * AU;
-
         gctx.quadraticCurveTo(cpx, cpy, endx, endy);
       }
-
-      // замыкаем на последнюю точку, чтобы хвост не обрезался
       const last = pathGeo[pathGeo.length - 1];
       const prev = pathGeo[pathGeo.length - 2];
       gctx.quadraticCurveTo(prev.x * AU, prev.y * AU, last.x * AU, last.y * AU);
-
       gctx.stroke();
     }
-
     gctx.restore();
   }
+
+  // Вектор визирования A → B, точки и чёткие подписи наблюдателя A и объекта B
+  const bx = rel.x * AU;
+  const by = rel.y * AU;
+  const distAB = Math.hypot(bx, by);
+
+  gctx.save();
+  gctx.translate(cx, cy);
+
+  if (distAB > 8) {
+    gctx.strokeStyle = "rgba(235, 176, 96, 0.34)";
+    gctx.lineWidth = 1;
+    gctx.setLineDash([4, 4]);
+    gctx.beginPath();
+    gctx.moveTo(0, 0);
+    gctx.lineTo(bx, by);
+    gctx.stroke();
+    gctx.setLineDash([]);
+  }
+
+  // Наблюдатель A в центре (прицельное кольцо + ядро)
+  gctx.strokeStyle = "rgba(130, 174, 240, 0.55)";
+  gctx.lineWidth = 1.25;
+  gctx.beginPath();
+  gctx.arc(0, 0, 7.5, 0, TAU);
+  gctx.stroke();
+
+  gctx.fillStyle = A.color || "#82aef0";
+  gctx.beginPath();
+  gctx.arc(0, 0, 4, 0, TAU);
+  gctx.fill();
+
+  // Объект B (лёгкое свечение + маркер)
+  gctx.fillStyle = "rgba(235, 176, 96, 0.24)";
+  gctx.beginPath();
+  gctx.arc(bx, by, 8.5, 0, TAU);
+  gctx.fill();
+
+  gctx.fillStyle = B.color || "#ebb060";
+  gctx.beginPath();
+  gctx.arc(bx, by, 4.2, 0, TAU);
+  gctx.fill();
+
+  // Подписи A и B с защитой от обрезки у краёв холста
+  const useLong = w >= 430;
+  const labelA = `A · ${useLong ? A.full : A.short}`;
+  const labelB = `B · ${useLong ? B.full : B.short}`;
+
+  gctx.font = '500 11.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  const wA = Math.ceil(gctx.measureText(labelA).width) + 14;
+  const wB = Math.ceil(gctx.measureText(labelB).width) + 14;
+  const clampX = (x, bw) => Math.max(-w / 2 + 8, Math.min(w / 2 - bw - 8, x));
+  const clampY = (y) => Math.max(-h / 2 + 14, Math.min(h / 2 - 14, y));
+
+  // Располагаем шильдик A со стороны, противоположной направлению на B, чтобы они не сталкивались
+  const axOff = bx >= 0 ? -wA - 12 : 12;
+  const ayOff = by >= 0 ? -14 : 16;
+  drawTag(gctx, labelA, clampX(axOff, wA), clampY(ayOff), "rgba(130, 174, 240, 0.45)");
+
+  if (A.key !== B.key) {
+    const bxOff = bx >= 0 ? bx + 11 : bx - wB - 11;
+    const byOff = by >= 0 ? by + 13 : by - 13;
+    drawTag(gctx, labelB, clampX(bxOff, wB), clampY(byOff), "rgba(235, 176, 96, 0.5)");
+  }
+
+  gctx.restore();
 }
 
 function tick() {

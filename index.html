@@ -14,6 +14,14 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23121317'/%3E%3Ccircle cx='32' cy='32' r='15' fill='%237aa4eb'/%3E%3Cellipse cx='32' cy='32' rx='26' ry='7.5' fill='none' stroke='%23e8a855' stroke-opacity='0.8' stroke-width='2' transform='rotate(-24 32 32)'/%3E%3C/svg%3E"
     />
 
+    <!-- Шрифты: Inter (UI, кириллица) + JetBrains Mono (телеметрия и координаты) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    />
+
     <!-- Стили -->
     <link rel="stylesheet" href="./reset.css" />
     <link rel="stylesheet" href="./style.css" />
@@ -310,7 +318,7 @@
               <div class="pane-head">
                 <div class="pane-title">
                   <span class="pane-dot"></span>
-                  <span>3D Кеплер · Каталог Hipparcos J2000</span>
+                  <span>3D Кеплер<span class="pane-title__sub"> · Каталог Hipparcos J2000</span></span>
                 </div>
                 <div class="pane-tools">
                   <label class="inline-label" for="nep3dFocus">Фокус</label>
@@ -337,7 +345,7 @@
               <div class="pane-head">
                 <div class="pane-title">
                   <span class="pane-dot pane-dot--ice"></span>
-                  <span>Нептуноцентрическая плоскость (2D)</span>
+                  <span>2D Плоскость<span class="pane-title__sub"> · Нептуноцентрический вид</span></span>
                 </div>
                 <span class="pane-note">Колесо — ультра-зум · 2×клик — 1×</span>
               </div>
@@ -351,7 +359,7 @@
               <div class="pane-head">
                 <div class="pane-title">
                   <span class="pane-dot pane-dot--coral"></span>
-                  <span>Относительная траектория (B − A)</span>
+                  <span>Траектория B − A<span class="pane-title__sub"> · Относительное движение</span></span>
                 </div>
                 <span class="pane-note">Движение объекта B от наблюдателя A</span>
               </div>

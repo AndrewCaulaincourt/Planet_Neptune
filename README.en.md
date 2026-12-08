@@ -2,9 +2,11 @@
 
 [Русский](README.md) | **English**
 
+**Live Demo (GitHub Pages):** https://andrewcaulaincourt.github.io/Planet_Neptune/
+
 Interactive 3D WebGL and 2D Keplerian visualization studio for the **Neptune** system, its **5 rings**, and all **16 known moons**, rendered against a real **ICRS J2000** celestial sphere.
 
-Built with vanilla **HTML5 / CSS3 / JavaScript + Three.js (WebGL)** with zero build tools or backend dependencies — serve locally via any static HTTP server.
+Built with vanilla **HTML5 / CSS3 / JavaScript + Three.js (WebGL)** with zero build tools or backend dependencies — runs directly on GitHub Pages or via any local static HTTP server.
 
 ---
 

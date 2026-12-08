@@ -153,12 +153,29 @@
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x08090c);
 
-  const renderer = new THREE.WebGLRenderer({
-    antialias: true,
-    alpha: false,
-    logarithmicDepthBuffer: true,
-    powerPreference: "high-performance",
-  });
+  let renderer = null;
+  try {
+    renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      logarithmicDepthBuffer: true,
+      powerPreference: "high-performance",
+    });
+  } catch (errPrimary) {
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: false,
+        alpha: false,
+        logarithmicDepthBuffer: true,
+        powerPreference: "default",
+      });
+    } catch (errFallback) {
+      console.error("[nep3d] Не удалось инициализировать WebGL:", errFallback || errPrimary);
+      mount.innerHTML =
+        '<div style="display:grid;place-items:center;height:100%;padding:24px;text-align:center;color:#9aa2b5;font:13px/1.5 var(--font-sans);">WebGL-контекст недоступен в текущей вкладке. Закройте лишние 3D-вкладки или обновите страницу.</div>';
+      return;
+    }
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(
     Math.max(1, mount.clientWidth),
@@ -1623,16 +1640,16 @@
     ctx.closePath();
 
     ctx.fillStyle = highlighted
-      ? "#f0f1f4"
-      : "rgba(17, 18, 22, 0.88)";
+      ? "#f5f7fb"
+      : "rgba(13, 15, 20, 0.92)";
     ctx.fill();
     ctx.lineWidth = scale;
     ctx.strokeStyle = highlighted
-      ? "rgba(255, 255, 255, 0.9)"
-      : "rgba(255, 255, 255, 0.14)";
+      ? "rgba(255, 255, 255, 0.95)"
+      : "rgba(255, 255, 255, 0.20)";
     ctx.stroke();
 
-    ctx.fillStyle = highlighted ? "#0b0c0f" : "#eef0f4";
+    ctx.fillStyle = highlighted ? "#0b0c0f" : "#f3f5fa";
     ctx.fillText(text, padX, h / 2 + scale * 0.4);
 
     const tex = new THREE.CanvasTexture(cnv);
@@ -2827,6 +2844,7 @@
     tmpProjNep.copy(system.position).project(camera);
     const nepScreenX = (tmpProjNep.x * 0.5 + 0.5) * w;
     const nepScreenY = (-tmpProjNep.y * 0.5 + 0.5) * h;
+    const labelCandidates = [];
 
     for (const n of moonNodes) {
       const activeR = getActiveMoonRadius(n.vis);
@@ -2879,7 +2897,7 @@
       orbitUniforms.uHighlight.value = isHovered ? 1.0 : 0.0;
       n.orbit.visible = finalOrbitOpacity > 0.004;
 
-      // Подписи: динамический размер, скрываем скученные внутренние на общем плане
+      // Подписи: собираем кандидатов для экранного разведения (чтобы таблички внутренних лун не налезали друг на друга)
       if (!showLabels) {
         n.label.visible = false;
         continue;
@@ -2894,22 +2912,82 @@
       const shouldShow =
         inFront && (isActive || screenDistFromNep > 28 || isFocused);
 
-      n.label.visible = shouldShow;
-      if (shouldShow) {
-        const text = useFull ? n.data.name : n.data.short;
-        refreshLabelSprite(n.label, text, isActive);
+      if (!shouldShow) {
+        n.label.visible = false;
+        continue;
+      }
 
-        // Позиционируем подпись чуть выше объекта по направлению «вверх» камеры
+      const text = useFull ? n.data.name : n.data.short;
+      refreshLabelSprite(n.label, text, isActive);
+      const labelH = isActive ? 0.031 : 0.025;
+      const aspect = n.label.userData.aspect || 2;
+      const pxH = labelH * h * 1.15;
+      const pxW = pxH * aspect;
+      const prio = isFocused ? 300 : isHovered ? 200 : n.key === "Tr" ? 120 : n.data.a;
+
+      labelCandidates.push({
+        n,
+        activeR,
+        distToCam,
+        isActive,
+        mx,
+        my,
+        pxW,
+        pxH,
+        labelH,
+        aspect,
+        prio,
+      });
+    }
+
+    if (labelCandidates.length) {
+      labelCandidates.sort((a, b) => b.prio - a.prio);
+      const placed = [];
+      const padPx = 4;
+
+      for (const c of labelCandidates) {
+        let slot = 0;
+        let placedOk = false;
+        // Пробуем исходную позицию (0), затем лёгкий сдвиг выше (+1, +2) или ниже (-1)
+        const slots = c.isActive ? [0] : [0, 1, -1, 2];
+        for (const s of slots) {
+          const cy = c.my - c.pxH * 0.9 - s * (c.pxH + 5);
+          const bx0 = c.mx - c.pxW * 0.5 - padPx;
+          const bx1 = c.mx + c.pxW * 0.5 + padPx;
+          const by0 = cy - c.pxH * 0.5 - padPx;
+          const by1 = cy + c.pxH * 0.5 + padPx;
+
+          let hit = false;
+          if (!c.isActive) {
+            for (const p of placed) {
+              if (!(bx1 < p.x0 || bx0 > p.x1 || by1 < p.y0 || by0 > p.y1)) {
+                hit = true;
+                break;
+              }
+            }
+          }
+          if (!hit) {
+            slot = s;
+            placed.push({ x0: bx0, x1: bx1, y0: by0, y1: by1 });
+            placedOk = true;
+            break;
+          }
+        }
+
+        if (!placedOk && !c.isActive) {
+          c.n.label.visible = false;
+          continue;
+        }
+
+        c.n.label.visible = true;
+        const upFactor = 0.018 + slot * 0.028;
         tmpUpOffset
           .set(0, 1, 0)
           .applyQuaternion(camera.quaternion)
-          .multiplyScalar(activeR * 1.32 + distToCam * 0.018);
-        n.label.position.copy(n.worldPos).add(tmpUpOffset);
-        equatorialGroup.worldToLocal(n.label.position);
-
-        const labelH = isActive ? 0.031 : 0.025;
-        const aspect = n.label.userData.aspect || 2;
-        n.label.scale.set(labelH * aspect, labelH, 1);
+          .multiplyScalar(c.activeR * 1.32 + c.distToCam * upFactor);
+        c.n.label.position.copy(c.n.worldPos).add(tmpUpOffset);
+        equatorialGroup.worldToLocal(c.n.label.position);
+        c.n.label.scale.set(c.labelH * c.aspect, c.labelH, 1);
       }
     }
   }
@@ -3059,8 +3137,29 @@
   updateCamera(0.016);
   skyDomeGroup.position.copy(camera.position);
 
+  // Защита от потери WebGL-контекста и аккуратное освобождение GPU-ресурсов при перезагрузке
+  let contextLost = false;
+  let rafId = 0;
+  renderer.domElement.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    contextLost = true;
+    console.warn("[nep3d] WebGL-контекст временно потерян — ожидание восстановления.");
+  });
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    contextLost = false;
+    handleResize();
+    console.log("[nep3d] WebGL-контекст восстановлен.");
+  });
+  window.addEventListener("pagehide", () => {
+    if (rafId) cancelAnimationFrame(rafId);
+    try {
+      renderer.dispose();
+    } catch (_) {}
+  });
+
   function animate() {
-    requestAnimationFrame(animate);
+    rafId = requestAnimationFrame(animate);
+    if (contextLost) return;
     const now = performance.now();
     const dtSec = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
